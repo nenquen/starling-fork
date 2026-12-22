@@ -16,7 +16,7 @@ pub fn latest_url(repository: &str) -> String {
     format!("https://api.github.com/repos/{repository}/releases/latest")
 }
 
-/// A repository's release of native mod builds (native-mods.yml publishes to it).
+/// A repository's release of native mod builds (the native build publishes to it).
 pub fn native_builds_url(repository: &str) -> String {
     format!("https://api.github.com/repos/{repository}/releases/tags/native-builds")
 }

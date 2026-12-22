@@ -1,4 +1,4 @@
-//! Create's mechanical arm (Starling; ported from Create 6.0.10, MIT, licenses/create-MIT.txt):
+//! Create's mechanical arm (Starling; ported from Create 6.0.10, MIT, LICENSES/create-MIT.txt):
 //! ArmBlockEntity, ArmInteractionPoint and its types, ArmInteractionPointHandler and
 //! ArmAngleTarget. Holding an arm, a use on a depot, belt, basin, millstone, saw, chute, funnel or
 //! crushing wheels marks it to take from, then to put into, then not at all; placing the arm

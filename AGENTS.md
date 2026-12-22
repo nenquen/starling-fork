@@ -1,10 +1,19 @@
-# Horizon: a map for agents
+# Starling: a map for agents
 
-Minecraft: Java Edition 26.3 rewritten in Rust (wgpu). Vanilla is the specification wherever it has the
-feature; performance work may differ inside as long as it stays compatible with vanilla
-([CONTRIBUTING.md](CONTRIBUTING.md#when-it-doesnt-have-to-be-11)). Read [CONTRIBUTING.md](CONTRIBUTING.md) once;
-this page tells you where things are.
+Minecraft: Java Edition 26.3 rewritten in Rust (wgpu), shipped as the Android app Starling. Vanilla is the
+specification wherever it has the feature; performance work may differ inside as long as it stays compatible
+with vanilla ([CONTRIBUTING.md](CONTRIBUTING.md#when-it-doesnt-have-to-be-11)). Read [CONTRIBUTING.md](CONTRIBUTING.md)
+once; this page tells you where things are.
 Feature → files → harness for the most-changed areas: [docs/architecture.md](docs/architecture.md).
+
+## This checkout: Android is the target
+
+Starling is the Android app: the APK is the product, built with `python packaging/android/build_apk.py`
+([README.md](README.md#build-from-source)). Android is the only product target of this repository. The desktop
+client, the launcher and the dedicated server are Horizon's shared Rust code, kept because the Android build
+compiles the same game library; they are not products here, and a change to them still has to leave the Android
+build and the phone app working. Phone-specific parts live under `crates/horizon-client/src/game/starling/`,
+`crates/horizon-client/src/android*`, `touch.rs`, `import.rs` and `packaging/android/`.
 
 ## Rules that bite
 
@@ -22,11 +31,9 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
   is the GitHub account the PR is opened from (`gh api user --jq .login`). Issues say "Filed by", reviews
   "Review by". Every comment starts with `🤖 Agent:`. Write only as the person you work for: the lines on
   this page that name Ludovic are for his own agents (account `ludovic111`), never for anyone else's.
-- **Attribution.** Commits end with a `Co-Authored-By:` line for the agent that wrote them, and PR bodies
-  with that agent's own "Generated with" line. Example, Ludovic's agents (Claude Code on `ludovic111`):
-  first line `> 🤖 Opened by Ludovic's AI agent (Claude), not by Ludovic himself.`, commits
-  `Co-Authored-By: Claude <model> <noreply@anthropic.com>`, last line
-  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+- **Attribution.** Only the maintainer commits: agents leave their changes in the working tree and never
+  add a `Co-Authored-By:` or "Generated with" line. A pull request or comment an agent writes still says
+  so, as above.
 - Everything players run is Rust. Python/Java only for dev tools and harness drivers in `tools/`.
 - Horizon-only features follow [docs/design-system.md](docs/design-system.md) and are off by default where
   they would change the vanilla look.
@@ -227,11 +234,11 @@ python3 tools/lang_coverage.py --summary --show-keys   # the same, then the keys
 
 - Start parity work from the port ledger, not grep: `python3 tools/port_ledger.py issue N` (or `where
   Class.method`, `what file:line`), and `check --base origin/main` before the PR. How:
-  [.claude/skills/vanilla-parity/SKILL.md](.claude/skills/vanilla-parity/SKILL.md), [docs/port-ledger.md](docs/port-ledger.md).
+  [docs/parity-workflow.md](docs/parity-workflow.md), [docs/port-ledger.md](docs/port-ledger.md).
 - Decompiled sources: `.local/minecraft/26.3/sources/{client,server}/` (`python3 tools/lab.py decompile`).
 - Bytecode queries (callers through lambdas, every overload):
   `python3 tools/rea_vanilla.py method net.minecraft.world.level.block.DispenserBlock dispenseFrom`
-  ([docs/decompilation-status.md](docs/decompilation-status.md)).
+  ([docs/parity-workflow.md](docs/parity-workflow.md#reading-vanilla)).
 - A harness runs the oracle against the real 26.3 jars and the Rust probe on the same inputs, then compares
   their JSON. Oracle runs are cached by `tools/parity_shim.py`; `--fresh` reruns them.
 - Mirror vanilla's `Math` calls with `horizon_core::jmath`, and vanilla's RNG with `horizon_core::random`:

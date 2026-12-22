@@ -1,6 +1,17 @@
-# Horizon documentation
+# Starling documentation
 
-To play, use [the launcher](../launcher/README.md); the project site is [playhorizon.dev](https://playhorizon.dev). These pages are for developers. What is being done now and next, the work board and how to help: [the hub](https://playhorizon.dev/hub) ([ROADMAP.md](../ROADMAP.md), [roadmap/README.md](../roadmap/README.md) for keeping it current).
+Starling is the Android app, built from this repository; to play it, install the APK ([README](../README.md)).
+These pages are for developers. What is being done now and next: [Starling's roadmap](../roadmap/starling.md)
+and [ROADMAP.md](../ROADMAP.md) ([roadmap/README.md](../roadmap/README.md) for keeping it current).
+
+## Android (Starling)
+
+- [Build from source](../README.md#build-from-source) and [Contributing](../CONTRIBUTING.md): the APK, its tools and where a change goes.
+- [Android controls](android-controls.md), [accounts](android-accounts.md), [diagnostics](android-diagnostics.md), [architectures](android-armv7.md).
+- [Native mods](starling-native-mods.md), [the catalog](starling-catalog.md), [performance](starling-performance.md).
+
+The rest of these pages are Horizon's shared engine documentation, inherited from upstream: they describe the
+Rust code the Android app builds on, not a desktop product of this repository.
 
 ## Build and run
 
@@ -17,7 +28,6 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 - [Velocity forwarding](velocity-forwarding.md): the player-information exchange behind a Velocity proxy and how it was checked.
 - [The anticheat](anticheat.md): the dedicated server's own checks, off unless `server.toml`'s `[anticheat]` turns them on: violation levels, setback, alerts, kicks, the log, and how to write a check.
 - [The chat filter](chat-filter.md): the dedicated server refuses hate slurs in chat, message commands, signs, anvil names and book titles: the list and its normalising, mutes, temporary bans, `[chat_filter]`.
-- [Nix and NixOS](nix.md): the flake's packages: server, engine, prepare, client and launcher, and the `services.horizon-server` NixOS module.
 - [Hosting a server: design](server.md): `horizon-server`, the design and the plan: install, `server.toml`, the CLI, the web panel, backups, services, Docker, and the bot benchmark against vanilla.
 - [The next server: design](server-next.md): Horizon's dedicated server against vanilla and Pumpkin (measured), the targets, parallel ticking that keeps vanilla's order, the network front, the Horizon fast path, the plugin API and the plan.
 - [Survival multiplayer](smp.md): the official server's `smp` native mod (economy, market, trades, games of chance, spawn, homes, teleport requests, warps, land claims) and the server hook points it needs; not part of Horizon's own server.

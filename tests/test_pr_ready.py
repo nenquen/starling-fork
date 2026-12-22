@@ -438,7 +438,6 @@ class PrReadyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as fake_bin:
             scripts = {"uname": f"#!/bin/sh\necho {uname}\n",
                        "xcrun": f"#!/bin/sh\nexit {0 if metal else 1}\n",
-                       # xkbcommon found: Linux never looks for nix-shell (a NixOS host would have it).
                        "pkg-config": "#!/bin/sh\nexit 0\n",
                        "cargo": '#!/bin/sh\nif [ "$1" = metadata ]; then echo \'{"workspace_members": []}\'; else printf \'%s\\n\' "$@"; fi\n'}
             for name, script in scripts.items():

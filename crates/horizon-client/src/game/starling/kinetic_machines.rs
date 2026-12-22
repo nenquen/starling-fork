@@ -1,7 +1,7 @@
 //! Create's working machines where this game simulates the world (the integrated server, a LAN
 //! host or a dedicated server; a remote server runs its own): drills break the block they face
 //! and crushing wheels crush the items that fall between them while their kinetic networks
-//! turn. Ported from Create 6.0.10 (MIT; licenses/create-MIT.txt): BlockBreakingKineticBlockEntity
+//! turn. Ported from Create 6.0.10 (MIT; LICENSES/create-MIT.txt): BlockBreakingKineticBlockEntity
 //! and DrillBlockEntity for the drill, CrushingWheelBlock.updateControllers and
 //! CrushingWheelControllerBlockEntity for the wheels, whose controller is no block here but the
 //! air between two wheels. The networks are solved from the block states as the window solves

@@ -35,5 +35,5 @@ and settings would show it.
 
 For a HUD that shows session information, read `ClientHost::client_session()`, and the local `PlayerRef`'s
 `block_breaking` and `ambient_mood`. Values that may be missing (a session, an external display name) are
-`Option`s, and every counter stays on the client. The [hook notes](../../reference/hook-notes.md#client-session-and-local-player-status)
+`Option`s, and every counter stays on the client. The [hook notes](https://arismoko.github.io/horizon/reference/hook-notes.html#client-session-and-local-player-status)
 give their exact availability and timing.

@@ -1,6 +1,6 @@
 //! Kinetic networks: rotation passed from block to block, as Create's (first written from its
 //! documented behaviour, its Ponder scenes and wiki; its code is MIT, and the machines are ported
-//! from it, licenses/create-MIT.txt): shafts along their axis,
+//! from it, LICENSES/create-MIT.txt): shafts along their axis,
 //! cogwheels meshing with the cogwheels beside them, gearboxes around a corner, and the sources
 //! that turn them (motors, cranks). Content mods say which of their blocks are what
 //! (`kinetic` in a block's declaration, gathered in the root's kinetic.json).

@@ -1,5 +1,5 @@
 //! Create's funnels where this game simulates the world (Starling; ported from Create 6.0.10,
-//! MIT, licenses/create-MIT.txt): FunnelBlock and FunnelBlockEntity. A funnel faces away from
+//! MIT, LICENSES/create-MIT.txt): FunnelBlock and FunnelBlockEntity. A funnel faces away from
 //! the inventory behind it (a container or a machine). Collecting, it puts the items that come
 //! in at its open side into that inventory; extracting, it takes them out (one at a time, a
 //! brass one up to a stack) every 8 ticks and drops them in front of it while nothing lies

@@ -1,5 +1,5 @@
 //! Create's machines that hold items, where this game simulates the world (Starling; ported from
-//! Create 6.0.10, MIT, licenses/create-MIT.txt): the depot (DepotBehaviour,
+//! Create 6.0.10, MIT, LICENSES/create-MIT.txt): the depot (DepotBehaviour,
 //! SharedDepotBlockMethods), the millstone (MillstoneBlockEntity, MillstoneBlock) and the
 //! mechanical press (PressingBehaviour, MechanicalPressBlockEntity, BeltPressingCallbacks) on a
 //! depot's item or on items lying under it. What each holds and how far its work is is its block

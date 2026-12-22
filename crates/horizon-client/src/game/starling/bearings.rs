@@ -1,5 +1,5 @@
 //! Create's mechanical and windmill bearings (Starling; ported from Create 6.0.10, MIT,
-//! licenses/create-MIT.txt): MechanicalBearingBlockEntity, WindmillBearingBlockEntity,
+//! LICENSES/create-MIT.txt): MechanicalBearingBlockEntity, WindmillBearingBlockEntity,
 //! BearingContraption and the block attachment rules (BlockMovementChecks) they assemble by.
 //! A bearing assembles the blocks in front of it (its anchor, and every block attached to what
 //! it holds: sails in their plane, things hung or stood on a block, what slime or honey holds)

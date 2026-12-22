@@ -604,10 +604,7 @@ changed; it needs no desktop. The ignored
 `hardware_probes_run_hidden_after_the_first_frame` test additionally checks real GUI startup
 on an interactive Windows desktop with a graphics adapter.
 
-On NixOS, `nix-shell` in this folder provides the libraries GPUI links to (Wayland, X11,
-xkbcommon, Vulkan, fontconfig) and the ALSA and libudev files a native mod build looks up, so
-start the launcher from that shell to build native mods as well (#5248). macOS needs Xcode's
-command line tools. The `launcher`
+macOS needs Xcode's command line tools. The `launcher`
 workflow builds all three platforms on every push to the `launcher` branch (or a
 `launcher-*` one), then installs the latest Horizon into a temporary folder and checks that the
 client starts (`--help`) and that the binaries import only system libraries (Windows).

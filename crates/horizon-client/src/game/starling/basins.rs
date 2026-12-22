@@ -1,5 +1,5 @@
 //! Create's basin and the machines working on it, where this game simulates the world
-//! (Starling; ported from Create 6.0.10, MIT, licenses/create-MIT.txt): the basin's items and
+//! (Starling; ported from Create 6.0.10, MIT, LICENSES/create-MIT.txt): the basin's items and
 //! fluids (BasinBlockEntity, BasinBlock), a mechanical mixer two blocks above it mixing
 //! (MechanicalMixerBlockEntity, BasinOperatingBlockEntity) and a press there compacting
 //! (MechanicalPressBlockEntity.tryProcessInBasin), each by BasinRecipe.apply. A basin's heat

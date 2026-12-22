@@ -107,7 +107,7 @@ Starling's old `.hnmod` mods and WebAssembly mods no longer run: mods made for t
 
 ## Build from source
 
-For developers. Requirements: Rust 1.90 or newer with the `aarch64-linux-android` target, [cargo-ndk](https://github.com/bbqsrc/cargo-ndk), the Android SDK (build-tools 35.0.0, platform 36, NDK r28c), a JDK 25 and Python 3.10 or newer.
+For developers. Requirements: Rust 1.95 or newer with the `aarch64-linux-android` target, [cargo-ndk](https://github.com/bbqsrc/cargo-ndk), the Android SDK (build-tools 35.0.0, platform 36, NDK r28c), a JDK 25 and Python 3.10 or newer.
 
 ```sh
 git clone -b starling https://github.com/starling-client/starling.git

@@ -13,11 +13,11 @@ we have to the max") every job that can runs on our own machines, and GitHub's p
 | `playhorizon-horizon`, `ludodesktop-horizon`, `ludodesktop-parity-2` | playhorizon, ludodesktop | `horizon-game` | Parity ([release-flow.md](release-flow.md#the-parity-job)) |
 | `ludovics-mac-mini*` | Mac mini | `horizon-game`, `horizon-parity-main`, `horizon-release`, `horizon-nightly` | Parity, parity-main, macOS builds, releases |
 
-The desktop's runners are declared in the maintainer's NixOS configuration (his private fleet repository,
-`nixos/ludodesktop/horizon-runner.nix`), not installed from here; playhorizon's by `tools/ci/checks-runners.sh`.
+The desktop's runners are declared in the maintainer's private fleet repository, not installed from here;
+playhorizon's by `tools/ci/checks-runners.sh`.
 Every persistent checkout (the desktop's `/var/lib/gha/<runner>/horizon`, playhorizon's, the Mac mini's) is kept small by
 [`tools/ci/git-slim.sh`](../tools/ci/git-slim.sh) before a job or while the runner is idle; the desktop runs its own copy
-from a `ACTIONS_RUNNER_HOOK_JOB_STARTED` hook in the NixOS configuration.
+from an `ACTIONS_RUNNER_HOOK_JOB_STARTED` hook in that fleet configuration.
 
 ## What stays on GitHub, and why
 

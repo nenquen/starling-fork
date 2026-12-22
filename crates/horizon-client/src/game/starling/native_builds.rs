@@ -1,7 +1,7 @@
 // game-module-cfg: target_os = "android"
 //! Android: native mods (docs/starling-native-mods.md). A native mod is compiled into the game, so
 //! playing with one is playing another build of this version's game library, made by GitHub
-//! (native-mods.yml) and published as assets of the native-builds release, the organisation's
+//! (android.yml's native mods build) and published as assets of the native-builds release, the organisation's
 //! repository's and Starling's own both asked (starling_releases). This card lists the
 //! builds for this version, downloads one (its SHA-256 checked against the build's JSON), and
 //! chooses it for the next start: StarlingActivity loads it in place of the APK's library

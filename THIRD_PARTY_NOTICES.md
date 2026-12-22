@@ -180,14 +180,14 @@ BeltFunnelInteractionHandler, ChuteBlockEntity, MechanicalBearingBlockEntity,
 WindmillBearingBlockEntity, BearingContraption, BlockMovementChecks, ArmBlockEntity,
 ArmInteractionPoint, ArmAngleTarget and their renderers), with `horizon_client::kinetics`'s water wheel
 (WaterWheelBlockEntity) and stress (KineticNetwork), by The Create Team, whose code is under the MIT license
-(`licenses/create-MIT.txt`). Create's assets are All Rights Reserved; none are in this
+(`LICENSES/create-MIT.txt`). Create's assets are All Rights Reserved; none are in this
 repository: a shared port fetches them from Modrinth on the player's device.
 
 ## Iris Features
 
 The shape of the horizon a shader pack's sky draws (`gfx/pack_sky.rs`) comes from
 [Iris Features](https://github.com/FatulDev/Horizon-Iris-Compatibility-Mod), a native mod for
-Horizon, Copyright (c) 2026 Riley-Neeb, under the MIT license (`licenses/iris-features-MIT.txt`).
+Horizon, Copyright (c) 2026 Riley-Neeb, under the MIT license (`LICENSES/iris-features-MIT.txt`).
 
 ## Pixelify Sans
 

@@ -151,7 +151,7 @@ derivative work. These rules are part of the pipeline, not advice to users:
 
    **Starling** (this fork) narrows the rule by licence: a mod whose code is MIT, or under another
    licence that allows copying and modifying it, may be read and its code ported, with its
-   copyright and licence notice kept beside what came from it (`licenses/`). Create's code is
+   copyright and licence notice kept beside what came from it (`LICENSES/`). Create's code is
    MIT (its assets are All Rights Reserved and stay out). Mods under any other licence keep
    rule 4 as written.
 

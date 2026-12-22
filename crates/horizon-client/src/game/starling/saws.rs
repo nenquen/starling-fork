@@ -1,5 +1,5 @@
 //! Create's mechanical saw where this game simulates the world (Starling; ported from Create
-//! 6.0.10, MIT, licenses/create-MIT.txt): SawBlockEntity and SawBlock. Facing up, it cuts the
+//! 6.0.10, MIT, LICENSES/create-MIT.txt): SawBlockEntity and SawBlock. Facing up, it cuts the
 //! items put on it (from above, a belt or a hopper; one at a time) by its cutting and
 //! stonecutting recipes and moves them on the way it turns; facing sideways, it is a block
 //! breaker (kinetic_machines.rs) for what it saws, and fells the tree it cut (TreeCutter).

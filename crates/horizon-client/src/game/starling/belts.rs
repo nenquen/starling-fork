@@ -1,4 +1,4 @@
-//! Create's mechanical belt (Starling; ported from Create 6.0.10, MIT, licenses/create-MIT.txt):
+//! Create's mechanical belt (Starling; ported from Create 6.0.10, MIT, LICENSES/create-MIT.txt):
 //! a belt connector laid between two shafts (BeltConnectorItem) makes belt segments from one to
 //! the other; their pulleys turn together (the solver's groups) and the belt carries the items on
 //! it (BeltInventory, TransportedItemStack) a block apart, at a 480th of its speed a tick, into
