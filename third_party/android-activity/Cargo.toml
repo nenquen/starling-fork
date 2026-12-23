@@ -29,7 +29,6 @@ autobenches = false
 description = "Glue for building Rust applications on Android with NativeActivity or GameActivity"
 homepage = "https://github.com/rust-mobile/android-activity"
 documentation = "https://docs.rs/android-activity"
-readme = "README.md"
 keywords = [
     "android",
     "ndk",

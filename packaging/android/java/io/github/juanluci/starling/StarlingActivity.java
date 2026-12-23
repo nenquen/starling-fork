@@ -264,6 +264,36 @@ public class StarlingActivity extends NativeActivity {
     }
 
     /**
+     * Material You's dynamic colours (Android 12+), for the launcher's theme: background,
+     * surface, accent, gradient start/mid/end, and light (1) or dark (0) from the system's
+     * night mode. Null before Android 12.
+     */
+    public int[] materialYou() {
+        if (Build.VERSION.SDK_INT < 31) return null;
+        try {
+            android.content.res.Resources res = getResources();
+            boolean night = (res.getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            int bg = res.getColor(night ? android.R.color.system_neutral1_900
+                    : android.R.color.system_neutral1_50, null);
+            int surface = res.getColor(night ? android.R.color.system_neutral1_800
+                    : android.R.color.system_neutral1_100, null);
+            int accent = res.getColor(night ? android.R.color.system_accent1_200
+                    : android.R.color.system_accent1_600, null);
+            int gradStart = res.getColor(night ? android.R.color.system_accent1_900
+                    : android.R.color.system_accent1_100, null);
+            int gradMid = res.getColor(night ? android.R.color.system_neutral2_900
+                    : android.R.color.system_neutral2_100, null);
+            int gradEnd = res.getColor(night ? android.R.color.system_neutral1_1000
+                    : android.R.color.system_neutral1_10, null);
+            return new int[]{bg, surface, accent, gradStart, gradMid, gradEnd, night ? 0 : 1};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
      * Tells the game where the camera cutout reaches into the window (in landscape, along the
      * short edge it sits on), so the touch controls and the chat keep clear of it (#166).
      */

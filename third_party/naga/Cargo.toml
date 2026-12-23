@@ -28,7 +28,6 @@ autoexamples = false
 autotests = false
 autobenches = false
 description = "Shader translator and validator. Part of the wgpu project"
-readme = "README.md"
 keywords = [
     "shader",
     "SPIR-V",

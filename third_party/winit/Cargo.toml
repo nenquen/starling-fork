@@ -37,7 +37,6 @@ autotests = false
 autobenches = false
 description = "Cross-platform window creation library."
 documentation = "https://docs.rs/winit"
-readme = "README.md"
 keywords = ["windowing"]
 categories = ["gui"]
 license = "Apache-2.0"

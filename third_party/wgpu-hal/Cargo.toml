@@ -23,7 +23,6 @@ autotests = false
 autobenches = false
 description = "Hardware abstraction layer for wgpu, the cross-platform, safe, pure-rust graphics API"
 homepage = "https://wgpu.rs/"
-readme = "README.md"
 keywords = ["graphics"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/gfx-rs/wgpu"

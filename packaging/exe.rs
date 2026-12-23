@@ -5,7 +5,7 @@
 //! manifest (`crates/horizon-client/windows-segment-heap.manifest`, the package's
 //! `windows-segment-heap` feature) is embedded in the same resource compilation.
 
-#[path = "../executable_link.rs"]
+#[path = "executable_link.rs"]
 pub mod executable_link;
 
 /// The resources and the stack size of the executable `bin` of the package being built; nothing
