@@ -10,22 +10,20 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
 
 Starling is the Android app: the APK is the product, built with `python packaging/android/build_apk.py`
 ([README.md](README.md#build-from-source)). Android is the only product target of this repository. The desktop
-client, the launcher and the dedicated server are Horizon's shared Rust code, kept because the Android build
-compiles the same game library; they are not products here, and a change to them still has to leave the Android
-build and the phone app working. Phone-specific parts live under `crates/horizon-client/src/game/starling/`,
+client and the dedicated server are Horizon's shared Rust code, kept because the Android build compiles the same
+game library; they are not products here, and a change to them still has to leave the Android build and the phone
+app working. Phone-specific parts live under `crates/horizon-client/src/game/starling/`,
 `crates/horizon-client/src/android*`, `touch.rs`, `import.rs` and `packaging/android/`.
 
 ## Rules that bite
 
 - **Never commit Mojang's files**: game jars, assets, decompiled source, prepared resources (`.local/`).
   `tools/check_public_tree.py` rejects them; `git config core.hooksPath .githooks` runs it on commit.
-- **Keep your runs away from real player data.** Any game or launcher you start gets fresh `mktemp -d`
-  folders in `HORIZON_HOME` (logs, crash reports, telemetry consent, recordings; not saves), `HORIZON_LAUNCHER_HOME`, `XDG_DATA_HOME` and
-  `XDG_CONFIG_HOME`, plus `HORIZON_LAUNCHER_NO_SELF_UPDATE=1` and `HORIZON_NO_AUDIO=1`. Saves, `options.txt` and
-  caches go in the game folder, by default the working directory: start the game from a scratch folder with
-  `--game-dir` pointing at it, or they land in the repo root, hidden by `.gitignore`. For the
-  launcher, `HORIZON_LAUNCHER_TRASH`, `HORIZON_LAUNCHER_CLIPBOARD` and `HORIZON_LAUNCHER_DESKTOP` pointing into the scratch home. Never write to
-  `~/.local/share/{applications,horizon,horizon-launcher}` or `~/.local/bin`.
+- **Keep your runs away from real player data.** Any game you start gets fresh `mktemp -d` folders in
+  `HORIZON_HOME` (logs, crash reports, telemetry consent, recordings; not saves), `XDG_DATA_HOME` and
+  `XDG_CONFIG_HOME`, plus `HORIZON_NO_AUDIO=1`. Saves, `options.txt` and caches go in the game folder, by
+  default the working directory: start the game from a scratch folder with `--game-dir` pointing at it, or they
+  land in the repo root, hidden by `.gitignore`. Never write to `~/.local/share/horizon` or `~/.local/bin`.
 - **Mark what an agent posts.** A PR body starts with a line naming the person whose agent opened it and
   the tool: `> 🤖 Opened by <login>'s AI agent (<tool, model>), not by <login> personally.`, where `<login>`
   is the GitHub account the PR is opened from (`gh api user --jq .login`). Issues say "Filed by", reviews
@@ -41,14 +39,14 @@ build and the phone app working. Phone-specific parts live under `crates/horizon
   change), none for a fix. Agents never add `release-now`: the maintainer decides it. Merges reach players through the
   nightly, published by the daily run when every leg is green ([docs/release-flow.md](docs/release-flow.md#daily-run)).
 - **CI tiers** ([CONTRIBUTING.md](CONTRIBUTING.md#ci-tiers)): every PR push runs `format` and `verify-static`; rollups,
-  syncs and main pushes add `lint`, `verify` (unit tests only) and `launcher`; the ignored-test shards, the wasm
+  syncs and main pushes add `lint` and `verify` (unit tests only); the ignored-test shards, the wasm
   fixture, `fn-replace-check`, the SDK build and its linkage probe and the machine-sample build run once a day (`daily.yml`). A new test that needs prepared
   resources, boots the game, starts a child process, uses the network or a compiled wasm fixture, or takes 2 s or
   more is `#[ignore]`d with a row in `tools/ci/ignored-tests/`; say in the PR when you could not run it. A daily red
   becomes an issue listing the suspect PRs, fixed by an ordinary PR. Existing tests still in `verify` that need
   resources, a child process or the network are being moved by the next change of #4022. Builds: snapshot (a commit of main, gate green; published as
   `snapshot-<date>-<short>`, which no launcher offers), nightly (published by a fully green daily run), release (cut from a nightly).
-- **No hardcoded user-facing strings.** Keep UI translation-ready from the start. In the launcher (`launcher/`), wrap visible text with `tr("...")` or `trf("... {arg} ...", &[("arg", &val)])` from `crate::i18n` instead of raw string literals or `format!`. In the game, use translation keys (`Text::tr`, `lang::get`), never hardcoded English strings.
+- **No hardcoded user-facing strings.** Keep UI translation-ready from the start: use translation keys (`Text::tr`, `lang::get`), never hardcoded English strings.
 - **Claim before you start**: comment `/claim` on the issue (no issue yet: open one, then claim it). An assigned
   issue is taken, and so is one labelled `in progress` (claimed on Discord): pick another. `/unclaim` when you stop;
   a claim with no open PR linking it is released after 5 days. The issues free to claim, without reading threads:
@@ -130,7 +128,7 @@ waiting in loops, and work someone else had already done. Tests were a small par
 
 ## Crates
 
-Game workspace (root `Cargo.toml`); `launcher/` is a separate workspace.
+Game workspace (root `Cargo.toml`).
 
 | Crate | Owns |
 |---|---|
@@ -152,11 +150,11 @@ Game workspace (root `Cargo.toml`); `launcher/` is a separate workspace.
 | `horizon-java-properties` | `java.util.Properties` load/store and the JDK date text, standard library only: shared by `horizon-server-files` and the wasm runtime |
 | `horizon-anticheat` | The dedicated server's anticheat, off by default: `[anticheat]` settings, violation levels, the checks' rules; the hub runs them (`lan/anticheat.rs`) ([docs/anticheat.md](docs/anticheat.md)) |
 | `horizon-friends`, `horizon-relay` | Play with Friends: invite codes, encrypted tunnel, the relay ([docs/play-with-friends.md](docs/play-with-friends.md)) |
-| `horizon-mod-package`, `cargo-horizon-mod` | Content mods (`.hmod`: manifest, content fence, no code), the registry index and `.hpack`, and `cargo horizon-mod` (`new`, `build`, `run`, `check`, `registry`) ([docs/modding/](docs/modding/src/introduction.md)). Code mods are native, built by the launcher ([docs/modding/src/how-to/native-mods.md](docs/modding/src/how-to/native-mods.md)) |
+| `horizon-mod-package`, `cargo-horizon-mod` | Content mods (`.hmod`: manifest, content fence, no code), the registry index and `.hpack`, and `cargo horizon-mod` (`new`, `build`, `run`, `check`, `registry`) ([docs/modding/](docs/modding/src/introduction.md)). Code mods are native, built by Starling's Compile ([docs/modding/src/how-to/native-mods.md](docs/modding/src/how-to/native-mods.md)) |
 | `horizon-port-pack` | Porting Java modpacks ([docs/modpacks.md](docs/modpacks.md)) |
 | `horizon-optifine` | OptiFine-format pack files below every feature that reads them: `.properties`, the name/range/block matchers, paths and `optifine/` folders, and custom entity models (`cem/`: `.jem`/`.jpm` parsing and baking) |
 | `horizon-polytone` | Polytone-format pack files (`assets/*/polytone/`), read clean-room from the public wiki: targets, biome and dimension modifiers and their environment attribute layers (#11486) |
-| `horizon-shader-api` | Horizon's own WGSL shader packs ([docs/api/shaders.md](docs/api/shaders.md)): `horizon-shaders.toml`, the `.hshader` package; shared by the game, the launcher and the registry |
+| `horizon-shader-api` | Horizon's own WGSL shader packs ([docs/api/shaders.md](docs/api/shaders.md)): `horizon-shaders.toml`, the `.hshader` package; shared by the game and the registry |
 | `horizon-shaders` | Shader packs (the `shaders/` folder format), rebuilt clean-room from a written spec of the format; no wgpu |
 | `horizon-theme` | Design tokens and fonts for the launcher, the game's own menus and the website |
 | `horizon-perf-format` | The `.hzperf` capture contract ([docs/perf-platform.md](docs/perf-platform.md) §3): `proto/horizon/perf/v1/capture.proto`, its generated types, the gzip writer and its thread. No Horizon dependencies; nothing in the game reads a capture |

@@ -7,7 +7,7 @@ we have to the max") every job that can runs on our own machines, and GitHub's p
 
 | Runner | Machine | Labels | Takes |
 | --- | --- | --- | --- |
-| `ludodesktop-checks-1`…`-3` | ludodesktop (the maintainer's desktop, 24 threads), isolated user `gha` | `horizon-checks` | `checks`' `verify` and `launcher` for the pull requests whose number ends in 0 or 1, forks included, `mod-registry`, `pack load bench` |
+| `ludodesktop-checks-1`…`-3` | ludodesktop (the maintainer's desktop, 24 threads), isolated user `gha` | `horizon-checks` | `checks`' `verify` for the pull requests whose number ends in 0 or 1, forks included, `mod-registry`, `pack load bench` |
 | `playhorizon-light-1`…`-12` | playhorizon (partner's server, 8 vCPU) | `horizon-light`, `playhorizon-light` | The bots that run main's own scripts: `pr labels`, `overlap note`, `cancel-on-close`, `claim command`, `triage command`, `mojang republish`, `nightly build`'s `answer`, and `checks`' `parity-scope` |
 | `playhorizon-ci-1`, `playhorizon-ci-2` | playhorizon | `playhorizon-ci` | Nothing routed since 2026-11-03 (they took `checks` of this repository's own pull requests with the old `SELF_HOSTED_CI=all`) |
 | `playhorizon-horizon`, `ludodesktop-horizon`, `ludodesktop-parity-2` | playhorizon, ludodesktop | `horizon-game` | Parity ([release-flow.md](release-flow.md#the-parity-job)) |
@@ -22,17 +22,17 @@ from an `ACTIONS_RUNNER_HOOK_JOB_STARTED` hook in that fleet configuration.
 ## What stays on GitHub, and why
 
 - **Every job that holds a secret, or whose token can push, tag, publish or start workflows** (`contents: write`,
-  `actions: write`): `release`'s and `launcher`'s `decide` (they choose the commit a release builds and start the
-  build), `nightly build`'s `pick`, `sign` and `publish`, `launcher`'s `sign` and `publish`, `nightly command` (it
+  `actions: write`): `release`'s `decide` (it chooses the commit a release builds and starts the
+  build), `nightly build`'s `pick`, `sign` and `publish`, `nightly command` (it
   writes the set of pull requests the Nightly holds), `native hook stamp` (it pushes a branch). playhorizon is a
   partner's server that the partner can reach, and a checks runner keeps what a fork's job left behind: neither may
   decide or sign what players download. `tests/test_ci_runners.py` pins it.
 - **Release builds**: Linux on `ubuntu-22.04` (players' binaries must link against its older glibc; our Linux
   machines have newer ones), Windows on `windows-latest` (no Windows machine). macOS builds already run on the Mac
   mini.
-- **Main's pushes and eight of ten pull requests' `verify` and `launcher`** (number ending in 2–9): `checks` runs
+- **Main's pushes and eight of ten pull requests' `verify`** (number ending in 2–9): `checks` runs
   ~100 times an hour (2026-11-03: 21 pushes to main and 76 pull request runs an hour), each with `verify` (10–18
-  minutes of work on GitHub, 11–13 on a desktop runner with a cold build folder) and `launcher` (1–11). Three
+  minutes of work on GitHub, 11–13 on a desktop runner with a cold build folder). Three
   runners give ~180 runner-minutes an hour: about the fifth of the pull requests they take. Main's pushes also save
   the Rust cache GitHub's runs of pull requests read. `SELF_HOSTED_CI=all` sends them all to ours.
 
@@ -43,7 +43,7 @@ for):
 
 | `SELF_HOSTED_CI` | Bots (`horizon-light`) | `checks`, `mod-registry`, `pack load bench` (`horizon-checks`) |
 | --- | --- | --- |
-| unset (default) | ours | `verify`, `launcher`: ours for this repository's own pull requests ending in 0 or 1, GitHub's for the others, forks' and main's pushes; the rest ours, forks' pull requests excepted |
+| unset (default) | ours | `verify`: ours for this repository's own pull requests ending in 0 or 1, GitHub's for the others, forks' and main's pushes; the rest ours, forks' pull requests excepted |
 | `all` | ours | ours, every pull request |
 | `light` | ours | GitHub's: the desktop is paused |
 | `off` | GitHub's | GitHub's: everything back, in one switch |
@@ -141,22 +141,21 @@ going, "Re-run failed jobs" is refused ("already running"). Wait for the run to 
 
 ## Rust version
 
-CI, the launcher's native-mod toolchain and the wasm mods' toolchain use one Rust release, written once in
+CI and the wasm mods' toolchain use one Rust release, written once in
 `tools/ci/rust-version`: the prebuilt game must be built by the compiler that builds native mods against it, and a
 floating `stable` changed the lints and the build layout under running jobs. `tools/ci/rustup_install.sh` installs it
-and makes it each job's toolchain; `launcher/src/rust_toolchain.rs` and `crates/cargo-horizon-mod/src/wasm.rs` read it
+and makes it each job's toolchain; `crates/cargo-horizon-mod/src/wasm.rs` reads it
 at compile time; `tests/test_rust_pin.py` fails on a workflow that names a channel or a release of its own.
 
 To move to a new release, in one pull request:
 1. write the new number in `tools/ci/rust-version`;
-2. update `DIST` and each platform's component checksums in `launcher/src/rust_toolchain.rs` for that release;
-3. fix what the new compiler and Clippy report, and anything the release changed (build layout, warnings).
+2. fix what the new compiler and Clippy report, and anything the release changed (build layout, warnings).
 
 ## Cheap checks on contributors' pull requests
 
 A pull request whose head branch is in a contributor's fork gets only the cheap checks: `verify-static` and
 `format` (repository hygiene, the mod API boundary scan and rustfmt; nothing compiles). `lint`, `verify`,
-`launcher`, the Windows launcher tests, the modding book and cargo-horizon-mod's builds are skipped, and a skipped job
+the modding book and cargo-horizon-mod's builds are skipped, and a skipped job
 counts as passed for a required check. Everything runs on main's pushes, on dispatches, and on pull requests from
 this repository's own branches (rollups, syncs, fast-path fixes, our sessions' work), which carry contributors'
 changes into one heavy run. The rule is `tools/ci/pr_gate.py`; `tests/test_pr_gate.py` keeps the workflows to it.
@@ -164,4 +163,4 @@ changes into one heavy run. The rule is `tools/ci/pr_gate.py`; `tests/test_pr_ga
 A reviewer runs the heavy gate on one contributor's pull request with `gh workflow run dyna-ci.yml -f pr=<number>`.
 Main's workflow checks out that pull request's head commit on GitHub's runners (never ours) with a read-only token,
 and the `pr-status` job, which runs none of its code and alone may write commit statuses, posts `dispatched/lint`,
-`dispatched/verify`, `dispatched/verify-static` and `dispatched/launcher` on that commit.
+`dispatched/verify`, `dispatched/verify-static` on that commit.

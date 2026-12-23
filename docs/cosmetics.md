@@ -275,11 +275,11 @@ same cached `/v1/worn` answers as what they wear (no request of its own, nothing
   `HORIZON_COSMETICS_LOCAL=<folder>` reads items from a folder instead: every player and every
   mannequin wears its first item of each slot, and every mannequin plays the folder's first
   emote over and over (the art and the bench, without the network).
-- **Settings** (Extras, under "Cosmetics", shown only with the flag on), the same three as the
-  launcher's Wardrobe (`horizon_cosmetics::prefs`, lines of `horizon-extras.txt`):
+- **Settings** (Extras, under "Cosmetics", shown only with the flag on), the same three
+  (`horizon_cosmetics::prefs`, lines of `horizon-extras.txt`):
   - *My cosmetics: Shown / Hidden* is the account's (`PUT /v1/visible`): hidden, every Horizon
-    player sees you without them, you included. The game signs in for that one call the way the
-    launcher does (`horizon_cosmetics::account`, Mojang's `join` with the player's session) and
+    player sees you without them, you included. The game signs in for that one call
+    (`horizon_cosmetics::account`, Mojang's `join` with the player's session) and
     notes what the service confirmed in `cosmetics-visible.txt`; offline it tries again after 15 s,
     doubling to 10 minutes, until the service takes it. An unchanged switch sends nothing.
   - *Other players' cosmetics: Shown → Name tags only → Hidden*. Hidden, the game asks for nothing
@@ -291,8 +291,8 @@ same cached `/v1/worn` answers as what they wear (no request of its own, nothing
     plays Horizon.
   - **Ownership** (`horizon_cosmetics::account::owns`): once a run, in a world, the game signs in
     as for *My cosmetics* and reads `GET /v1/me`; an account whose `owned` list has anything owns
-    one. The answer is kept per account in `cosmetics-owned.txt` (beside `cosmetics-visible.txt`;
-    the launcher's Wardrobe writes it too) and used at the next start until the service answers.
+    one. The answer is kept per account in `cosmetics-owned.txt` (beside `cosmetics-visible.txt`)
+    and used at the next start until the service answers.
     Not known yet, failed (retried after 15 s, doubling to 10 minutes) or offline: not owning. An
     answer that says owns shows others' at once, without a restart. Only one of the sign-ins (this,
     *My cosmetics*, *Show me as Horizon*) runs at a time (Mojang keeps one joined server id per
@@ -359,131 +359,3 @@ same cached `/v1/worn` answers as what they wear (no request of its own, nothing
 - **Cost**: a player with nothing to wear adds one cache lookup; with no cosmetic in view the frame
   does no cosmetics work beyond that. The bench scene `stress_avatars` (300 mannequins, 20×15)
   measures the cost with `HORIZON_COSMETICS=1 HORIZON_COSMETICS_LOCAL=…` against the same run off.
-
-## The live view (`horizon_cosmetics::preview`, `horizon_cosmetics::viewer`)
-
-The launcher shows items on the player's own skin without the game: `preview::render` draws the
-player model (vanilla's `PlayerModel` boxes on a 64×64 skin, wide or slim arms, the outer layers
-included) and each item on its bone on the CPU, with a depth buffer and cutout alpha, as the game's
-entity cutout draws them, seen from a `preview::Camera` (turn, tilt, zoom).
-
-- **Camera**: dragging turns the player as if held (0.6° a point; the tilt stays within −30° to
-  60°), the wheel comes up to 3 times closer (×1.15 a step), closing in on the head; *Reset view*
-  goes back to `Camera::HOME` (30° turned, 10° from above, the whole player).
-- **Animations** play on the game's clock (20 ticks a second, the same `Item::animate` as the
-  game), only while the window is in front and not under reduced motion (`HORIZON_LAUNCHER_MOTION`,
-  the system's setting); in the background the clock stops and they go on from there.
-- **Cost**: `viewer::Stage` says when to draw again. Nothing changed (camera, outfit, scale, the
-  clock), nothing is drawn and no timer runs: an unchanged page, an idle view or a window in the
-  background does no work. At most 20 pictures a second while something animates (one a game
-  tick), 60 while dragging or zooming. A picture is drawn at the view's size in points (240×330,
-  each pixel a block of device pixels, as the launcher's pixel art), about 2 ms on the CPU on any
-  screen. The view is its own GPUI view: a new picture rebuilds it alone, the
-  page around it is drawn from the last frame.
-- **Emotes**: `viewer::BodyMotion` is a body animation played once (the parts' poses over its
-  length, on the same clock); `preview::Draw::item_posed` keeps each item on its bone as posed. The
-  launcher's `Viewer::play` takes one: the emote format implements `BodyMotion` and the Wardrobe
-  calls it.
-
-## The Wardrobe's account check (`launcher/src/wardrobe.rs`)
-
-The launcher talks to the same service for the player's own items: the catalogue, what the account
-owns, its purchase history, what each slot wears and whether other players see it. Paying happens
-on the website: the launcher's Shop tab starts the checkout and opens https://playhorizon.dev/shop/pay
-in the browser; no card is ever typed into the launcher.
-
-- **Who the player is**: the service hands out a one-time server id (`POST /v1/auth/start`), the
-  launcher tells Mojang's session server that the account joins it
-  (`account::session::join_server`, the call a client makes before joining an online-mode server),
-  and the service asks Mojang (`hasJoined`) before it answers `POST /v1/auth/finish` with a
-  session of its own. The Minecraft token goes to Mojang only; the service never sees it.
-- **Then**: `GET /v1/me`, `PUT /v1/equipped {"slot", "item"}` and
-  `PUT /v1/visible {"visible"}` ("Show my cosmetics": off, `/v1/worn` leaves the player out) with
-  that session (`Authorization: Bearer`), kept in memory for the time the service gave, less a
-  minute.
-- **The founder set** (Founder Visor, Founder Tee, Founder Backpack, Founder Tag) is free and can
-  be claimed on the website only between the window's start and end; after that it is retired for
-  good and never offered again. Players who claimed it keep it, and it shows in the Wardrobe.
-- **Launcher themes** are never claimed or sold: they are free for everyone in Settings ›
-  Appearance (*Launcher theme*: Horizon or First Light, `horizon_launcher::themes::THEMES`). A
-  catalogue entry with `"slot": "theme"` is ignored.
-- **Offline**: the last catalogue and answer, and the changes not sent yet, are kept per account
-  in the launcher's data folder (`wardrobe/<uuid>.json`; never a session or token), item files
-  under their hash. A change shows at once; the ones the service couldn't take (offline, or a
-  failure on its side) are sent in order when it answers again, and a newer change of the same
-  slot replaces a waiting one.
-
-## The Wardrobe page (`launcher/src/wardrobe_page.rs`)
-
-A top-bar page between Servers and Versions, for the selected Microsoft account (signed out, it asks
-you to sign in). It shows only when the service has a founder set to show (or with
-`HORIZON_COSMETICS=1`, for development), whatever cosmetics in the game do (`horizon_launcher::shop`): the launcher asks `GET /v1/shop` at start and every
-half hour, with no session and nothing about the player. The page shows when the set can be claimed
-now (`open`), when the public window has dates, or when the selected account's own answer, kept from
-its last visit, does (a claim, or a preview the service grants that account). With no window set, the
-page stays hidden.
-
-- **A row per slot** (head, back, shirt, shoulder pet, name tag) with what it wears,
-  "Nothing equipped" or "None owned yet"; **your player** in the middle, in 3D on your own skin,
-  wearing it, with your name tag over the head as others see it (Horizon's mark unless the game's
-  *Show me as Horizon* is off, your style's badge after the name): drag to turn, scroll to zoom,
-  *Reset view* (the live view above, `launcher/src/wardrobe_page/viewer.rs`); **what you own for
-  the chosen slot**, "Nothing" first. Hovering a card tries its item on the player (or, for
-  "Nothing", takes the slot's item off) until the pointer leaves; equipping shows at once.
-- **One way to the Shop tab**: a plain button by the page's title, *Get more
-  cosmetics*, opens the launcher's Shop tab (below; paying happens on the website); no badge,
-  reminder or pop-up points to it. An account that owns nothing yet sees "You don't own any
-  cosmetics yet." with that button instead. The founder set's free *Claim for free* where Paddle
-  doesn't sell (`Claim::here`) stays here too: the site sends those players to the Wardrobe, since
-  only the launcher can prove the account with Mojang. **Your purchases** lists the account's orders (date, item, price, state, order number).
-- **Three switches**: *Show my cosmetics* (the account's, on the service: off, everyone sees you
-  without them), *Hide other players' cosmetics* and *Hide other players' trails and auras* (off by
-  default). The last two are lines of the game's `horizon-extras.txt` (`horizon_cosmetics::prefs`:
-  `cosmeticsOthers` = `shown`, `name_tags` or `hidden`, `cosmeticsHideFx`), the same ones the
-  game's settings change. With no `cosmeticsOthers` line, *Hide other players' cosmetics* shows
-  what the game does: on unless the account owns something. Each answer of the service also
-  notes the account's ownership in the game's `cosmetics-owned.txt`.
-- **States**: offline, the page keeps working from what's kept on disk and says how many changes
-  wait to sync; a service failure says what you wear still shows in the game, with *Try again* and
-  *Copy details* (host, status, time).
-- `HORIZON_LAUNCHER_PAGE=wardrobe` in a development build shows the page for a made-up account
-  wearing `HORIZON_COSMETICS_LOCAL`'s items; `HORIZON_WARDROBE_STATE=offline|failed|empty`
-  shows that state.
-
-## The Shop page (`launcher/src/wardrobe_page/shop.rs`, `launcher/src/shop.rs`)
-
-A plain top-bar tab beside the Wardrobe, shown under the same rule. Ludovic (2026-11-05): not in your
-face, people play without pop-ups. So the tab has no badge, dot, count or "New"; it never opens by
-itself and is never the start page; nothing anywhere (launcher or game) points to it; Play never waits
-for it. No countdowns, scarcity, buyer counts, "limited" wording or loot boxes.
-
-- **Everything comes from `GET /v1/catalogue`** (the Wardrobe's own trip): `currencies`, each item's
-  `prices` (minor units per currency, only while on sale), `sets`, `collections` and `supporter`.
-  What the catalogue doesn't price isn't sold, so items the service puts on sale
-  (`COSMETICS_ON_SALE`) show up by themselves. The currency is guessed from the system locale
-  (francs in CH/LI, pounds in GB, euros in the euro area, else dollars) and can be switched.
-- **Laid out like a game's item shop** (Ludovic, 2026-11-07: "you just don't see the items"): the
-  first collection's `pack` (else its largest set) across the top, big, with its name, item count,
-  price and *Buy*; then *Looks* (the other sets), each collection's items, and the founder set and
-  the Supporter badge. A tile is the thing itself drawn, its name and its price, nothing else; it
-  lifts under the pointer. Very little text anywhere.
-- **Pictures** (`shop/thumbs.rs`): drawn by the Wardrobe's renderer (`preview::fitted_view` frames
-  an item on itself) at the screen's pixels, twice as fine then halved, on background threads, kept
-  by the item files' hashes (and the skin). An item alone at an angle (a back item from behind, an
-  aura from above, a trail's particles grown), a shirt on a plain figure, an emote on the player at
-  its fullest move, a look on the player, the pack as its looks side by side. Name tags show as the
-  game draws them. Without a skin the launcher can read (signed out, offline, an unreadable one),
-  the player is Horizon's stand-in, the website shop's own original art (`stand_in` in
-  `wardrobe_page.rs`, `standInSkin` on the site), never Mojang's Steve or Alex.
-- **A tile opens it big**: the account's own player in 3D wearing it over what it wears
-  (`shop::try_on`; drag to turn, scroll to zoom; an emote plays, again each time it ends), its name,
-  price and line, a look's or the pack's items, *Buy* (not for what the account owns) and *Gift*
-  (the friend's Minecraft name, then *Pay … in your browser*, priced without what they own). Each
-  is one checkout of that offer (`POST /v1/web/checkout`); "Ask whoever pays before you buy.
-  Refunds within 14 days for any reason." sits under the buttons.
-- **The founder set**: *Claim for free* where Paddle doesn't sell (`Claim::here`), else Paddle's free
-  checkout in the browser (`POST /v1/web/checkout` with `founder_set`).
-- **A catalogue that doesn't load** shows "The shop didn't load." with *Retry*; nothing else changes.
-- `HORIZON_LAUNCHER_PAGE=shop` in a development build shows it for the made-up account of the
-  Wardrobe's preview; `HORIZON_COSMETICS_CATALOGUE=<file>` gives it a saved `GET /v1/catalogue`
-  (prices, sets), `HORIZON_COSMETICS_SKIN=<png>` a skin, `HORIZON_SHOP_OPEN=<id>` an offer open.

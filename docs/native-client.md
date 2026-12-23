@@ -8,21 +8,19 @@ hardness/tool rules, collect drops from the block loot tables, place blocks,
 craft in the 2x2 inventory grid or on a crafting table, and save and reload worlds
 in vanilla's Anvil format.
 
-**Status:** playable; players get it through [the launcher](../launcher/README.md). The [harness table](../README.md#project-status)
+**Status:** playable; players get it through [the releases page](../README.md#download). The [harness table](../README.md#project-status)
 in the README scores each subsystem against vanilla and lists what is still
 missing; [Rust rewrite status](rust-parity.md) has the details.
 
-On Windows, the launcher uses a stable executable path for each game home across
-release and native-mod updates. Its private runtime copy lives under the launcher's
-data folder in `run/<home key>/game/`; installed versions remain intact. Opening a
+Opening a
 world to other machines can still require an initial Windows Firewall permission.
-The launcher does not create firewall rules or change network-profile settings.
+Horizon does not create firewall rules or change network-profile settings.
 
 ## musl Linux: manual installation
 
 On x86-64 musl distributions, download `horizon-linux-musl-x86_64.tar.gz` from the
 [Nightly release](https://github.com/horizon-rust/horizon/releases/tag/nightly), when available. This optional
-build is omitted if its build fails. The launcher does not install or update it. Its desktop gameplay and
+build is omitted if its build fails. Its desktop gameplay and
 vanilla parity are still unverified; see the [musl build limitations](release-flow.md#builds).
 
 You need a working X11 or Wayland desktop, musl, libgcc, ALSA and libudev. For Vulkan, install both the loader
@@ -80,7 +78,7 @@ Prepared resources are private; never commit them.
 
 Preparation is `horizon-prepare` (`crates/horizon-prepare`, Rust): it needs no Python, only
 the JDK, for the small exporters that call Mojang's own code. Release folders ship it beside
-`horizon-client`, and the launcher prepares with it and copies the sounds as part of preparing.
+`horizon-client`, and it prepares with it and copies the sounds as part of preparing.
 
 `--output DIR` puts the resources elsewhere (the exporters' scratch files stay in the version
 folder's `.local/`), for preparing and for the asset commands alike. `horizon-prepare --check`
@@ -88,7 +86,7 @@ exits 0 when the resources are complete and current for this preparer, and other
 each gap with the command that fills it on stdout and exits 1. It also exits 1 when it can't
 check, with `error:` on stderr (no `research-lock.json`, say). It runs no Java and reads no game
 files: it tests which files are there and the versions they were made for, not their contents, so
-a launcher that suspects damage prepares again. A preparation stamps its resources with the
+a player who suspects damage prepares again. A preparation stamps its resources with the
 preparer's `OUTPUT_VERSION` (`horizon-prepare.json`) when it finishes, and removes the stamp
 before it writes anything, so `--check` reports a folder being prepared, or whose preparation
 stopped, as not current. Resources prepared before the stamp existed report an unknown version
@@ -100,16 +98,15 @@ object a line instead of plain text (its format is part of the Launch API:
 [docs/api/launch.md](api/launch.md#--progress-json)). Exit codes: 0 done, 1 failed or gaps found,
 2 a refused command line.
 
-A launcher whose files are laid out its own way names them one by one instead of
+When your files are laid out your own way, name them one by one instead of
 `--minecraft-dir`: `--version-json` (the pinned version's JSON), `--client-jar`,
 `--libraries-dir` (the client's libraries, Maven layout) and `--assets-dir` (the asset store,
 with `indexes/` and `objects/`); each replaces only what it names, and every file is still
 checked against `research-lock.json`'s pins. When an earlier import beside `--root` is still
-verified, it is reused and the named files aren't read. Two things no such launcher keeps:
-- **The server jar.** The first `--prepare` needs `--server-jar`. Horizon never downloads it; a
-  launcher downloads it (the version JSON's `downloads.server`) only for a signed-in account that
-  owns Minecraft: Java Edition, as `horizon-launcher` does.
-- **Java 25.** `--java-home PATH` names a runtime the launcher manages. The preparer takes the first
+verified, it is reused and the named files aren't read. Two things are not kept:
+- **The server jar.** The first `--prepare` needs `--server-jar`. Horizon never downloads it; get it
+  yourself (the version JSON's `downloads.server`).
+- **Java 25.** `--java-home PATH` names a Java runtime. The preparer takes the first
   Java of the pinned version from `JAVA_HOME`, the `PATH`, `--java-home`, then the official
   launcher's runtimes.
 
@@ -159,8 +156,7 @@ why it has none (`Horizon: no sound: ...`). It opens none with
 listening; `HORIZON_AUDIO=1` opens it there anyway, so send it to a null sink
 (`PIPEWIRE_PROPS='{ target.object=<sink> node.dont-fallback=true }'`). Don't
 mute a test run's stream in the mixer: PipeWire remembers the mute for every
-later `horizon-client`. The launcher starts the game as "Horizon" for that
-reason. On Linux, Horizon requests a 1024-frame fixed buffer for lower latency;
+later `horizon-client`. On Linux, Horizon requests a 1024-frame fixed buffer for lower latency;
 if your audio server underruns (e.g. PipeWire with `min-quantum` ≥ 1024), set
 `HORIZON_AUDIO_BUFFER=2048` or `HORIZON_AUDIO_BUFFER=default` to use the backend's
 default buffer size.
@@ -365,10 +361,9 @@ runs one command per line with shell-like quoting and stops at the first error
 that reads stdin and keeps going.
 
 `launch` finds the game to start: `--game PATH`, else a `horizon-client` next
-to `horizon-ctl` (a build folder or a release folder), else the newest version
-the launcher installed (`--version TAG` picks another), run with its prepared
-resources from the game home, where the saves are. So after installing with
-the launcher, `horizon-ctl launch --world X --wait` is all an agent needs.
+to `horizon-ctl` (a build folder or a release folder), else an installed version
+(`--version TAG` picks one), run with its prepared
+resources from the game home, where the saves are. So `horizon-ctl launch --world X --wait` is all an agent needs.
 Other arguments go to the game; its output goes to a `.log` file beside the
 socket.
 

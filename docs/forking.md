@@ -43,13 +43,10 @@ gate guards.
 
 ## Not behind the feature
 
-- The launcher (`launcher/`) holds the Wardrobe, the Shop, the featured servers page, its themes,
-  the telemetry consent and updates. A build of the game alone has none of them; without the
-  launcher's consent the game keeps no crash or performance report (docs/telemetry.md).
 - The graphics screen's fullbright, dynamic lights and hiding block-break particles: renderer
   options, off by default (docs/extras.md). A `horizon-extras.txt` left by an official install is
   still read.
-- The mod runtime: nothing installs a mod without the launcher, so it stays idle.
+- The mod runtime: it runs whatever mods are installed.
 - The `horizon` brand reply to a Horizon server, for its protocol extensions (`net.rs`).
 - Agent control (`--control`, `horizon-ctl`), controllers, HDR, shader packs.
 

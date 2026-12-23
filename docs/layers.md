@@ -4,17 +4,16 @@ Horizon is three layers:
 
 - a **vanilla engine**;
 - a **platform** that makes the vanilla game easier to change, port and run;
-- **Horizon's own layer**: its extras and its product (cosmetics, the shop, telemetry, sponsors, official servers,
-  the launcher...).
+- **Horizon's own layer**: its extras and its product (cosmetics, the shop, telemetry, sponsors, official servers).
 
 **The target** (Ludovic, 2026-11-09). This repository holds the engine and the platform. Built alone, it is a
 complete vanilla-like game. The Horizon layer moves to its own repository, public if its license needs it, and
-ships with every official launcher download (see [The Horizon layer in its own repository](#the-horizon-layer-in-its-own-repository)).
+ships with every official download (see [The Horizon layer in its own repository](#the-horizon-layer-in-its-own-repository)).
 The split comes first, inside this repository, one checked step at a time. The repositories separate after that.
 
 Both checks below run in CI's verify job and in `tools/pr_ready.py`, against the fork's baseline: the explicit
 rows and reasons in `tools/layers.json` and `tools/addresses.json`, which cover the split mod crates and the separate
-launcher, registry and telemetry-server workspaces. No engine/API refactor is implied by importing these tools.
+registry and telemetry-server workspaces. No engine/API refactor is implied by importing these tools.
 
 This page says:
 
@@ -35,7 +34,7 @@ Credits:
   and the review that made the Horizon layer linked crates rather than native mods.
 - **arismoko:** the mod API owns its types and a CI property check keeps engine types out of it
   ([arismoko/horizon](https://github.com/arismoko/horizon), arismoko/horizon#1608). Also the idea of shipping
-  Horizon's own parts from another repository as a launcher plugin.
+  Horizon's own parts from another repository as a plugin for the game.
 - **Martipops** (controllers, splitscreen): the compositor's place in the engine, and where controllers,
   splitscreen, Replay Studio, PvP & HUD and a UI page API go.
 - **Contributors at the 2026-11-08 stage:** the single list of addresses, sponsors in the
@@ -159,10 +158,10 @@ Horizon's own extras and its product, and every built-in address of an outside s
 - **Belongs:** Horizon's extras (zoom, Mouse Tweaks, sorting, smooth chat, the PvP & HUD presets and widgets, the
   music page, keystrokes, auto-reconnect...), cosmetics, emotes, the wardrobe and the shop, sponsors, the official
   and partner servers in the list, Play with Friends and its relay, Discord, the "I'm playing" ping, telemetry and
-  benchmark uploads, releases and updates, the hosting supervisor, the launcher.
+  benchmark uploads, releases and updates, the hosting supervisor.
 - **Examples:** `horizon-addresses`, `horizon-cosmetics`, `horizon-friends`, `horizon-relay`, `horizon-telemetry`,
   `horizon-perf-share`, `horizon-release-sign`, `horizon-server`, `horizon-mod-registry`, `horizon-heartbeat`,
-  `horizon-official`, `horizon-official-servers`, `horizon-discord`, `launcher/`. Still in engine crates today:
+  `horizon-official`, `horizon-official-servers`, `horizon-discord`. Still in engine crates today:
   `game/cosmetics.rs`, `game/emotes.rs`, `game/extras.rs` and `game/extras/`, `extras_ui.rs`, `pvp.rs`.
 - **Rules:**
   - It uses the platform's public API only, never the engine.
@@ -191,7 +190,7 @@ is Horizon (PvP & HUD and replays, [above](#controllers-splitscreen-replays-and-
 
 The mod interface follows that split too: `horizon-mod-vocab` is an engine crate, while
 `horizon-mod-api` preserves the mod-facing paths through re-exports. The build-time generator,
-procedural macros and point-shape parser are engine dependencies of that interface. Horizon's launcher
+procedural macros and point-shape parser are engine dependencies of that interface. The mod build
 reaches the generator and point-shape parser through `horizon-platform`'s optional `mod-build` feature.
 The initial extraction also carries dispatch's crash markers, profiling, resource codec, phase access,
 and Parts registration state; it is not yet a stateless or unsafe-free interface ([#2587](https://github.com/arismoko/horizon/issues/2587)).
@@ -214,7 +213,6 @@ and Parts registration state; it is not yet a stateless or unsafe-free interface
 | A Horizon extra (a setting, screen or HUD element vanilla doesn't have) | Horizon | its own module behind `horizon-extras`, built on platform API; or an optional native mod that players add themselves |
 | Anything that talks to playhorizon.dev, a partner or a third-party service by itself | Horizon | a Horizon crate, its address in `horizon-addresses` |
 | Cosmetics, emotes, the shop, sponsors, Discord, telemetry, official servers | Horizon | `horizon-cosmetics`, `horizon-telemetry`..., behind `horizon-extras` |
-| A launcher page | Horizon | `launcher/src/` |
 | A harness, script or dev tool | tool | `tools/`, `xtask/` |
 | A new crate | its layer | give it a layer in `tools/layers.json` in the same PR |
 
@@ -228,7 +226,7 @@ The target, after the split. It is not built yet: nothing moves before the split
 
 **What a build of this repository gives.** A complete game: vanilla play, the platform (mods, shader packs,
 controllers, splitscreen, replays, HDR, the dedicated server) and no Horizon layer. That means no extras, cosmetics, shop, telemetry,
-sponsors or official server, no built-in outside address, and no launcher. Forks and builds from source get exactly
+sponsors or official server, and no built-in outside address. Forks and builds from source get exactly
 that. horizon-plain becomes a plain build of this repository.
 
 **The seam.** The Horizon repository has to plug into the game without changing it:
@@ -238,12 +236,10 @@ that. horizon-plain becomes a plain build of this repository.
    today's are on the exceptions list.
 3. Horizon's in-game parts (extras, cosmetics, emotes, Discord, Play with Friends, the ping) are crates linked into
    the official game build in CI, plugged in through the platform's hooks. Players never compile them: a native
-   mod is source the launcher compiles per instance, so it is not the way. The official executable is a thin
+   mod is source compiled per install, so it is not the way. The official executable is a thin
    binary crate in the Horizon repository that links the platform and the Horizon crates; this repository keeps
    its own plain executable. The game runs the same without them.
 4. Every Horizon address is in `horizon-addresses`, which moves with the layer.
-5. The launcher is Horizon's: it moves too. It installs the game from this repository's releases and adds the
-   Horizon layer to it.
 
 **Licence.** The project's licence is being decided (the poll ends around 2026-11-10); the Horizon repository's
 licence follows from it. If this repository becomes GPL, the official game links the Horizon crates into the same
@@ -255,12 +251,8 @@ it. Mods loaded as WebAssembly run as separate modules, not linked into the exec
 
 | Path | Today |
 |---|---|
-| The launcher's release builds, every platform and format: Linux `.tar.gz` and AppImage, macOS `.zip` and signed `.dmg`, Windows `.zip` and `horizon-launcher-setup*.exe` | `.github/workflows/launcher.yml` |
-| GitHub releases (`launcher@X.Y.Z`) | `launcher.yml`'s release job, `tools/release_train.py` |
-| playhorizon.dev's download page | horizon-rust/horizon-site, reading `launcher/links.json` and the releases |
-| The launcher's self-update | `launcher/src/backend.rs` (`stage_update`), `launcher/src/update_handoff.rs`, `launcher/src/nightly.rs` |
-| The game builds the launcher installs, so the in-game part reaches every player | `.github/workflows/nightly-build.yml`, `release.yml`, `game-build.yml` |
-| The links the launcher and the site read (Discord, sponsors, website, official server) | `launcher/links.json` |
+| playhorizon.dev's download page | horizon-rust/horizon-site, reading the releases |
+| The game builds, so the in-game part reaches every player | `.github/workflows/nightly-build.yml`, `release.yml`, `game-build.yml` |
 
 These stay without it: builds of this repository from source, horizon-plain, and `packaging/server/install.sh`
 and `install.ps1` (the dedicated server). The server's anticheat and chat filter are platform features.
@@ -311,9 +303,7 @@ that belongs to one subsystem (an input source, the compositor) lives in the eng
 same shape: registered before the game runs, read-only after.
 
 **What players get.** The release builds (`game-build.yml`, so the nightly and the release; `tools/ci/build-musl.sh`)
-build `horizon-official` and ship it as `horizon-client`, the name the launcher and players know. The launcher's
-native-mod builds of the game do the same, and its generated executable for trait mods calls
-`horizon_official::register()` (`launcher/src/native_mods/api.rs`). The dedicated server build (`horizon-engine`)
+build `horizon-official` and ship it as `horizon-client`, the name players know. The dedicated server build (`horizon-engine`)
 stays horizon-client's, with no Horizon part. horizon-client's own executable, the one `cargo run -p
 horizon-client`, the harnesses and horizon-plain build, has none either. The first part that moved this way is the
 "I'm playing" ping (`horizon-heartbeat`).
@@ -330,8 +320,8 @@ hook (#14081), `seat()` (#14096).
 
 - The trait and its `register` are in `horizon-hooks` (engine; no dependencies, so it names no type from above).
   `horizon-platform` re-exports them as `horizon_platform::{settings, pages, hud}`. They take plain data
-  (strings, numbers, translation keys) and no engine type. `horizon-platform` stays light because the launcher
-  and the telemetry server build it.
+  (strings, numbers, translation keys) and no engine type. `horizon-platform` stays light because the telemetry
+  server builds it.
 - A crate registers a `&'static` value before the game runs (`horizon-official`'s `register()` for Horizon,
   `horizon_game::main()` for the platform). The engine seals every list as it starts (`entry::main`).
 - A registrant keeps its own state: statics in its own crate, never a field of an engine struct. The engine
@@ -596,7 +586,7 @@ or `<name>_tests.rs` do not exempt a file; other `#[cfg(test)]` items count.
 ## The checks
 
 `python3 tools/check_layers.py` runs in CI's verify job and in `tools/pr_ready.py`. It reads the `cargo metadata` of the
-four workspaces `tools/layers.json` lists (the game, `launcher/`, `crates/horizon-mod-registry/` and
+three workspaces `tools/layers.json` lists (the game, `crates/horizon-mod-registry/` and
 `crates/horizon-telemetry-server/`; no build, about a second) and [`tools/layers.json`](../tools/layers.json), which
 gives every crate its layer. It fails when:
 
@@ -618,9 +608,7 @@ left.
 ### Today's exceptions
 
 The current dependency inventory is in `tools/layers.json`, with fork-specific classifications and reasons in
-`_fork_baselines`. It records existing fork dependencies and the restored upstream Horizon layer dependencies. The separate launcher and registry workspaces take two engine crates: `horizon-mod-package` (the launcher's
-package, modpack and index reads; the registry's index format) and `horizon-system` (the launcher's bug reports).
-Those three edges are `allowed` rows like the launcher's other engine dependencies.
+`_fork_baselines`. It records existing fork dependencies and the restored upstream Horizon layer dependencies. The separate registry workspace takes one engine crate: `horizon-mod-package` (the registry's index format). That edge is an `allowed` row.
 
 `horizon-mod-package`'s registry index validates shader packages with `horizon-shader-api`, behind the optional
 `index` feature (the portable crates take `horizon-mod-package` without it). That edge is the one `optional` row:
@@ -631,7 +619,7 @@ fails both.
 
 An address is built in when the code contacts it without the player typing it. Engine code may hold vanilla's own
 endpoints. Every other built-in address belongs to the Horizon layer, in one list file:
-`crates/horizon-addresses/src/lib.rs` (#12993). The game's Horizon crates and the launcher read it, and it moves
+`crates/horizon-addresses/src/lib.rs` (#12993). The game's Horizon crates read it, and it moves
 with the Horizon layer. Platform code gets its addresses passed in.
 
 `tools/check_addresses.py` runs in CI's verify job and in `tools/pr_ready.py`. It reads the string literals of shipped
@@ -653,13 +641,13 @@ Vanilla's endpoints (engine, the same as Java Edition):
 | `textures.minecraft.net` | skins and capes | `skins.rs` |
 | `pc.realms.minecraft.net`, `java.frontend.realms.minecraft-services.net` | Realms | `realms/client.rs` |
 | `aka.ms/…` | vanilla's help links (accessibility, moderation, EULA, Realms terms), opened only on a click | `game/options.rs`, `game/screens.rs`, `ban_notice.rs`, `realms.rs`, `eula.rs` |
-| `libraries.minecraft.net`, `piston-meta.mojang.com`, `resources.download.minecraft.net` | the vanilla jars, libraries and assets | `horizon-prepare`, launcher |
+| `libraries.minecraft.net`, `piston-meta.mojang.com`, `resources.download.minecraft.net` | the vanilla jars, libraries and assets | `horizon-prepare` |
 
 Horizon's own and third-party addresses (Horizon layer):
 
 | Address | For | Where today |
 |---|---|---|
-| `play.playhorizon.dev` (status `:24454`), previously `horizon.bunchy7s.dev` | the official server in the list, its status | `horizon-addresses` (#12993), `launcher/links.json` |
+| `play.playhorizon.dev` (status `:24454`), previously `horizon.bunchy7s.dev` | the official server in the list, its status | `horizon-addresses` (#12993) |
 | `cosmetics.playhorizon.dev` | cosmetics, emotes, presence | `horizon-addresses` (#12993) |
 | `playhorizon.dev/perf`, `playhorizon.dev/api/perf/captures` | the performance viewer Open shows a saved capture in, and the upload behind Share (`HORIZON_PERF_VIEWER`, `HORIZON_PERF_CAPTURES` override them) | `horizon-addresses`, used by `horizon-perf-share` |
 | `telemetry.playhorizon.dev` | opt-in telemetry, the "I'm playing" ping, benchmark uploads | `horizon-addresses` (#12993) |
@@ -671,7 +659,6 @@ Horizon's own and third-party addresses (Horizon layer):
 | `playhorizon.dev` | the download link shown with no resources | `no_resources.rs` |
 | `api.github.com`, `discord.com` | hosting: updates, Discord webhooks | `horizon-server` |
 | `api.github.com`, `uploads.github.com`, `playhorizon.dev` | the registry's submission service | `horizon-mod-registry` |
-| Modrinth, CurseForge, Fabric, Quilt, Forge, NeoForge, GitHub, Microsoft and Xbox sign-in, Tailscale, `discord.gg`, `mclo.gs`, Sculk Hosting, `static.rust-lang.org`, GitHub Sponsors | the launcher's browsers, loaders, sign-in, logs, hosting, partner and sponsor pages | `launcher/src/`, `launcher/links.json` |
 
 These are not addresses:
 
@@ -709,7 +696,7 @@ mechanical steps (checks, M1–M4) continue meanwhile. M5 and M6 started on 2026
 | M3 | The renderer's telemetry module leaves `horizon-client-render` for `horizon-client-lib`, with Horizon's other in-game parts; the renderer offers the adapter (`gfx::adapter`) and a crash-report hook (`crash::on_report`) | render → telemetry, bench | #13060, merged |
 | M4 | Cosmetics leave `horizon-client-render`: the tab list's mark through a name-decoration callback (#13094); the settings lines leave with `extras.rs` and `extras_ui.rs` in M5, as clients of the UI page API | render → cosmetics | #13094, merged; the rest in M5 |
 | M5 | Horizon's in-game parts (extras, cosmetics, emotes, Discord, Friends, ping, benchmark upload, official server) leave `horizon-client` for Horizon crates linked into the official build through platform hooks | client, client-lib → cosmetics, friends, telemetry, bench | started 2026-11-09 |
-| M6 | The engine crates stop depending on platform crates: the renderer's shader-pack, pack-format, HDR and theme code moves behind engine extension points; the mod host and agent control move to platform crates; controllers, splitscreen, replay recording and the UI page API move to platform crates on the engine's input-source, compositor and screen hooks; the launcher and `horizon-server` reach the engine through platform API (done, #13905) | the engine → platform and Horizon → engine exceptions | started 2026-11-09; HDR's part with NikitaMGrimm, below |
+| M6 | The engine crates stop depending on platform crates: the renderer's shader-pack, pack-format, HDR and theme code moves behind engine extension points; the mod host and agent control move to platform crates; controllers, splitscreen, replay recording and the UI page API move to platform crates on the engine's input-source, compositor and screen hooks; `horizon-server` reaches the engine through platform API (done, #13905) | the engine → platform and Horizon → engine exceptions | started 2026-11-09; HDR's part with NikitaMGrimm, below |
 | P | Optional, longer: gameplay into the portable crates. `Game` holds the world and its presentation (renderer, screens, particles, sound): split its state module by module, turn gameplay's direct particle and sound calls into level events as vanilla's server sends them, then move each clean module into a portable crate | | any time, small PRs |
 | R | The Horizon layer moves to its own repository and ships in every official download (the table above) | | after the split, Ludovic's call |
 

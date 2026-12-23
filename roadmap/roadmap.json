@@ -672,9 +672,9 @@
    "status": "later",
    "area": "modpacks",
    "plain": "Recognise mods built for versions before 26.1 in the mod browser, so they can be checked and carried over like newer ones.",
-   "dev": "A mapping table from intermediary and SRG names so pre-26.1 jars can be classified, and a rename for mod ids with dashes (`fabric-api`); the port step then treats them like newer jars (docs/mod-browser.md).",
+   "dev": "A mapping table from intermediary and SRG names so pre-26.1 jars can be classified, and a rename for mod ids with dashes (`fabric-api`); the port step then treats them like newer jars (docs/modpacks.md).",
    "links": [
-    "docs/mod-browser.md",
+    "docs/modpacks.md",
     "#10262"
    ]
   },
@@ -962,9 +962,9 @@
    "status": "later",
    "area": "modpacks",
    "plain": "Coming soon: search and download CurseForge mods and modpacks from the launcher, as you can with Modrinth today.",
-   "dev": "The mod browser lists CurseForge as coming soon (docs/mod-browser.md): it needs CurseForge API access. Meanwhile packs import from a CurseForge zip or instance folder, and jars only CurseForge hosts come from the player's own instance (docs/modpacks.md).",
+   "dev": "The mod browser lists CurseForge as coming soon (docs/modpacks.md): it needs CurseForge API access. Meanwhile packs import from a CurseForge zip or instance folder, and jars only CurseForge hosts come from the player's own instance (docs/modpacks.md).",
    "links": [
-    "docs/mod-browser.md",
+    "docs/modpacks.md",
     "docs/modpacks.md"
    ],
    "announce": true
@@ -1018,10 +1018,10 @@
    "status": "later",
    "area": "modpacks",
    "plain": "When a mod, shader pack or modpack hasn't been rewritten for Horizon, one button converts what can be converted, so you don't have to wait for the rewrite.",
-   "dev": "Generalise the mod browser's Port step (`horizon-port-pack`: the data, assets, worldgen and block and item definitions of Java mods, .mrpack and CurseForge zips) to every kind of content: code mods as native mods (see 'Mods with code') and shader packs, converting an Iris/OptiFine pack into Horizon's format. The browser says what works before the install. Java code itself does not run (docs/modpacks.md, docs/mod-browser.md).",
+   "dev": "Generalise the mod browser's Port step (`horizon-port-pack`: the data, assets, worldgen and block and item definitions of Java mods, .mrpack and CurseForge zips) to every kind of content: code mods as native mods (see 'Mods with code') and shader packs, converting an Iris/OptiFine pack into Horizon's format. The browser says what works before the install. Java code itself does not run (docs/modpacks.md, docs/modpacks.md).",
    "links": [
     "docs/modpacks.md",
-    "docs/mod-browser.md"
+    "docs/modpacks.md"
    ]
   },
   {
@@ -1043,9 +1043,9 @@
    "status": "later",
    "area": "modpacks",
    "plain": "Search and install data packs from the launcher's mod browser, for the world you choose, as you do mods and resource packs.",
-   "dev": "A Datapacks tab beside Mods and Resource packs: install into a chosen world's datapacks folder, with the same checks and 'works in Horizon' notes as the other kinds (docs/mod-browser.md).",
+   "dev": "A Datapacks tab beside Mods and Resource packs: install into a chosen world's datapacks folder, with the same checks and 'works in Horizon' notes as the other kinds (docs/modpacks.md).",
    "links": [
-    "docs/mod-browser.md"
+    "docs/modpacks.md"
    ]
   },
   {
@@ -1304,13 +1304,13 @@
    "status": "shipped",
    "area": "modpacks",
    "plain": "Search Modrinth for mods, modpacks and resource packs from the launcher; it says before installing what works in Horizon.",
-   "dev": "The Mods page (#1154), Java mods checked before install (#1242), project pages, filters and galleries (#1243), modpacks ported in the same step (#1246). docs/mod-browser.md.",
+   "dev": "The Mods page (#1154), Java mods checked before install (#1242), project pages, filters and galleries (#1243), modpacks ported in the same step (#1246). docs/modpacks.md.",
    "links": [
     "#1154",
     "#1242",
     "#1243",
     "#1246",
-    "docs/mod-browser.md"
+    "docs/modpacks.md"
    ],
    "shipped_in": "launcher@0.2.0"
   },

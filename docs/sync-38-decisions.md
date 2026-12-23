@@ -85,12 +85,11 @@ Inputs: fork 1a1b026ac73b086dcae413df50e5be8cc31d0e8b and upstream d1b6cd286ea4e
 - crates/horizon-items/src/item_data.rs: take ItemStack::from_nbt as a thin engine-owned wrapper of existing item_nbt parsing. Drop obsolete API-level stamp. It does not expose engine types through mod_api.
 - crates/horizon-server-launch/src/config.rs: combine independent biome_regions and entities sections, fields, serialization list and tests. Keep fork's extracted config owner; take all incoming entity settings, defaults and validation. Neither feature displaces the other.
 - crates/horizon-server/src/engine.rs: preserve horizon_server_launch::command as canonical process construction. Add upstream entity environment settings and pass Entities through spawn. Reuse the shared command rather than resurrect duplicate resource discovery and control_path implementations. Incoming resource discovery tests belong to the already-extracted launch crate and are not copied back into engine.rs; incoming command/environment tests are kept. Transfers are prepended to the shared command arguments so --transfers remains before --dedicated, satisfying the incoming ordering contract while retaining the shared process configuration.
-- launcher/src/native_mods/api.rs: keep fork template-driven main generation, typed point inventory and SDK build contract. Result is byte-identical to main. Incoming allocator-source probing and handwritten old mod_api executable generation target the obsolete native build route; the fork template already owns the allocator declaration, so no compatibility fallback is added. No protected SDK layout or catalog export edits.
 
 ## Related auto-merge inspection
 
 - supervisor.rs correctly adds &config.entities at the sole engine::spawn call; no edit needed.
-- horizon-threads/src/lib.rs only makes serial_tick_all public; no allocator rewrite was incoming there. The rejected launcher allocator patch is not needed for this fork.
+- horizon-threads/src/lib.rs only makes serial_tick_all public; no allocator rewrite was incoming there.
 - server_perf/world.rs raises entity capture row capacity to 512; no stale native API use.
 - The global merge remains conflicted outside this area, untouched. In particular the new terrain column capability must be covered by native area review, not by restoring the old game.rs exports.
 

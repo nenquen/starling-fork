@@ -1,16 +1,13 @@
-# Agent control: driving the launcher and the game
+# Agent control: driving the game
 
 A player's own AI agent (Claude Code, Codex, Cursor, any MCP client) or a script can do
-everything a player does with the mouse and keyboard, in the launcher and in the game. This page
+everything a player does with the mouse and keyboard in the game. This page
 covers developers: the surfaces, the full inventory, and the rules every new command follows.
 Players read [Control Horizon with your AI agent](https://playhorizon.dev/docs/agents)
 (playhorizon.dev/docs/agents).
 
 The command lists are generated, so they can't drift:
 
-- [launcher-commands.md](launcher-commands.md): every `horizon-launcher` command, its arguments
-  and its MCP tool. It comes from the CLI's clap definition (`cli_tools::markdown`), and the
-  launcher test `the_launcher_reference_is_up_to_date` fails when it is stale or a tool is missing.
 - [horizon-ctl-commands.md](horizon-ctl-commands.md): every `horizon-ctl` command, its MCP tool
   and its arguments. It comes from the command table (`horizon-ctl help --markdown`), and the
   test `the_generated_reference_is_up_to_date` fails when it is stale.
@@ -22,40 +19,14 @@ The command lists are generated, so they can't drift:
 | Game control socket | `horizon-client --control` / `--control-socket PATH`, or Agent Control on in Horizon Settings > AI Agent (`crates/horizon-client/src/control.rs`; commands in `src/game/runtime/control.rs`, `agent.rs`, `ui_control.rs`, `saves_control.rs` and friends) | text line in, one JSON line out; Unix socket, or localhost TCP and a token where there is none |
 | `horizon-ctl` | `crates/horizon-client/src/bin/horizon-ctl/` | CLI over the socket; one table of commands (`commands.rs`) gives the help, the argument checks, the MCP tools and the reference |
 | `horizon-ctl mcp` | same | MCP over stdio, one tool per command of the table |
-| Launcher CLI | `launcher/src/cli.rs` | `horizon-launcher <command> [--json]` |
-| Launcher MCP | `launcher/src/mcp.rs`, `cli_tools.rs`, `game_tools.rs` | `horizon-launcher mcp` (stdio): every CLI command as a tool, the session tools, and the game's tools as `game_*` |
-| Connecting | `launcher/src/agents.rs`, `agents_page.rs`; `src/game/runtime/agent_settings.rs` | `horizon-launcher agent-config`; Settings > AI in the launcher; Horizon Settings > AI Agent in the game |
 | No AI | `crates/horizon-core/src/no_ai.rs` | `noAi:true` in `<game home>/horizon-extras.txt`, read by every surface |
 
-## One MCP server for everything
+## MCP
 
-An agent adds one server, `horizon-launcher mcp`. It holds:
+An agent adds one server, `horizon-ctl mcp`. It lists one tool per command of
+horizon-ctl's table (`commands.rs`), with the arguments, choices and defaults the
+table gives, and `horizon-ctl-commands.md` is its reference.
 
-- **The launcher's CLI, generated.** `cli_tools.rs` walks the clap definition. Each command is a
-  tool named after its words (`mods search` is `mods_search`). Its arguments are the command's,
-  in snake_case, with clap's help, choices and defaults. A call runs that command with `--json`
-  as a child process and returns what it printed. A new CLI command is a new tool with no extra
-  code.
-- **Session tools**, which keep something running between calls:
-  - `play` (the game, under control: `world`, `creative`, `join`, `offscreen`, `arg`);
-  - `server`, `server_command`, `server_log`, `server_stop`;
-  - `account_sign_in`, `account_list`.
-- **The game's tools.** It runs the selected version's `horizon-ctl mcp` (shipped beside the
-  game) as a child. It lists that server's tools as `game_<name>`, all but `launch`, and passes
-  calls and results through, images included. `play` starts the game with a control endpoint in
-  the launcher's data folder. A game the player started and turned Agent Control on in answers on
-  the game's default endpoint ([Connecting](#connecting)). Each call goes to the first of the two
-  where a game answers, the launcher's first, so a game from `play` wins over one from the window.
-  While no game answers on either, `game_*` calls say to call `play` or to turn Agent Control on.
-
-The default endpoint is worked out in the launcher's own process, so `$HORIZON_CONTROL`, and on
-Linux `$XDG_RUNTIME_DIR`, must be the same for `horizon-launcher mcp` as for the game.
-
-Why one server rather than two: the game's tools stay defined once, in horizon-ctl's table. The
-agent's client needs one entry and one approval, whichever way the game was started. The tools
-are always those of the version the launcher selected, even for a game of another version: a
-command that game does not know answers with an error, and `game_hello` tells which game it is.
-`horizon-ctl mcp` stays available on its own, for a game started by hand or by a script.
 `horizon-ctl mcp --paced` stops a single-player world between tool calls: it opens the pause menu
 after each action and closes it before the next, so the world moves only while an action (or
 `wait`) runs, not while the agent thinks. Reading tools (`state`, `inventory`, `entities`,
@@ -64,7 +35,7 @@ left alone.
 
 ## Protocol revisions
 
-All three servers share one implementation, `crates/horizon-mcp`, so they advertise and answer
+The MCP servers share one implementation, `crates/horizon-mcp`, so they advertise and answer
 the same revisions. There are two of them.
 
 - `2026-07-28` is stateless: there is no handshake, and every request carries its version and
@@ -73,10 +44,9 @@ the same revisions. There are two of them.
   `tools/list` carries `ttlMs` and `cacheScope`, and each result names the server in
   `_meta["io.modelcontextprotocol/serverInfo"]`. `server/discover` reports the versions,
   capabilities and identity. `ping` no longer exists in this revision.
-- `2025-06-18` is the handshake revision, kept because the launcher's `game_*` tools talk to
-  whichever `horizon-ctl` the player has installed: an older one does not know the stateless
-  revision. A request with no `_meta` is answered in that revision's shapes, and `initialize`
-  still negotiates it.
+- `2025-06-18` is the handshake revision, kept because a `horizon-ctl` a client talks to may be
+  an older one that does not know the stateless revision. A request with no `_meta` is answered
+  in that revision's shapes, and `initialize` still negotiates it.
 
 A server that serves both eras decides from the request itself, not from what came before it.
 A version the server does not serve is refused with `UnsupportedProtocolVersionError` (`-32022`)
@@ -86,37 +56,9 @@ A client that speaks both probes with `server/discover` first on stdio, then fal
 
 ## Inventory
 
-What an agent can reach, by page and screen. CLI is `horizon-launcher` for the launcher and `horizon-ctl` for the game. MCP is
-`horizon-launcher mcp` (the game's tools as `game_*`) and `horizon-ctl mcp`. **part** means only
-through a generic command (`ui` and `click` by widget, or a raw socket line that horizon-ctl
-passes on without checking it).
-
-### Launcher
-
-| Capability | Window | CLI before | MCP before | CLI after | MCP after | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Releases and installed versions | Play, version picker | yes | yes | yes | yes | `versions [--installed]` |
-| Install, remove a version | Play | yes | yes | yes | yes | `remove` needs `confirm` in MCP |
-| Pick the version that plays | Play | no | no | yes | yes | `settings selected-version TAG` |
-| Prepare resources | Play | yes | yes | yes | yes | |
-| Start the game | Play | yes | yes | yes | yes | `play --world --creative --join --arg --account`; MCP `play` adds `offscreen` |
-| Join a friend by invite code | Play | yes | no | yes | yes | `play --join CODE` |
-| Dedicated server here: start, console, log, stop | Servers | yes | yes | yes | yes | `server`; MCP `server`, `server_command`, `server_log`, `server_stop` |
-| Hosted servers: list, create, set up, run a command, forget | Servers | yes | no | yes | yes | `servers ...`; `servers_forget` needs `confirm` |
-| Accounts: list, sign in, sign out, select, offline | Settings | yes | part | yes | yes | names and UUIDs only; sign-in is a device code; `account_offline` was missing |
-| Game folder, server folder, install new versions, opening animation | Settings | no | no | yes | yes | `settings [KEY VALUE]` |
-| Extra game arguments | Settings | yes | no | yes | yes | `game-args` |
-| Applications menu entry (Linux) | Settings | yes | no | yes | yes | `desktop-entry` |
-| Updates: check and install | Settings | yes | part | yes | yes | MCP could only check |
-| Patch notes, links | Patch notes, footer | yes | yes | yes | yes | |
-| Game log, crash reports | Settings | yes | yes | yes | yes | `logs [--crash]` |
-| Local bug report | (none) | yes | yes | yes | yes | `bug-report` writes a file; nothing is sent |
-| Mod browser: search, check, install, update, remove, list (mods, resource packs, modpacks) | Mods | yes | no | yes | yes | `mods ...`; `mods_remove` needs `confirm` |
-| Modpacks: import, port, play, remove, list | Modpacks | yes | no | yes | yes | `modpack ...`; `modpack_remove` needs `confirm` |
-| Launcher benchmark | (none) | yes | no | yes | yes | |
-| The game it started | (the game) | (horizon-ctl) | yes | (horizon-ctl) | yes | `game_*` |
-| Connect an AI agent | Settings > AI | no | (none) | yes | (none) | `agent-config [--client] [--test]`; the agent is already connected, so there is no tool |
-| No AI | Settings > AI | no | (none) | yes | (none) | `no-ai [on\|off]`; the player's switch, never an agent's |
+What an agent can reach, by screen. CLI and MCP are `horizon-ctl` and `horizon-ctl mcp`. **part**
+means only through a generic command (`ui` and `click` by widget, or a raw socket line that
+horizon-ctl passes on without checking it).
 
 ### Game
 
@@ -167,47 +109,28 @@ its working directory, which is that folder. `horizon_core::no_ai` reads and wri
   never on;
 - `REFUSAL` is the one line every surface prints.
 
-The switch is in three places: Settings > AI in the launcher, Horizon Settings in the game
-(`Item::NoAi`), and `horizon-launcher no-ai on|off`. When it is on:
+The switch is in Horizon Settings in the game (`Item::NoAi`). When it is on:
 
 | Surface | What happens |
 | --- | --- |
 | Game | opens no control socket, even with `--control` (it logs the refusal); Horizon Settings hides AI Agent...; turning it on in a running game closes the socket at once |
 | `horizon-ctl` | every command refuses: exit status 4, `{"error": REFUSAL, "kind": "denied"}` |
 | `horizon-ctl mcp` | refuses to start (exit 4, REFUSAL on stderr); a session already running refuses each call |
-| `horizon-launcher mcp` | refuses to start; a running session answers each `tools/call` with error -32000 and REFUSAL |
-| Launcher CLI | `mcp` and `agent-config` are hidden from the help and refuse |
-| Launcher window | Settings > AI shows only the No AI switch, without Connect an AI agent |
 | Companion (#1068) | uses the same switch (see horizon-parity companion-notes.md) |
-
-Every other launcher command stays usable: versions, install, remove, prepare, play, server,
-notes, links, account, settings, game-args, logs, update, desktop-entry, data,
-modpack, mods, servers, no-ai and benchmark. None of them drives the game for an agent. The
-launcher itself, packagers, the docs and players' scripts need them, and `no-ai` has to stay to
-turn the switch off.
 
 ## Connecting
 
-- **Launcher, Settings > AI > Connect an AI agent:**
-  - a client picker (Claude Code, Codex, Cursor, any MCP client) with its config and a Copy button;
-  - for clients with a CLI, the add command, shown and run only on **Add to ...**:
-    `claude mcp add --scope user horizon -- <exe> mcp`, `codex mcp add horizon -- <exe> mcp`;
-  - **Test the connection** (`agents::self_test`) starts `<exe> mcp`, lists its tools and says
-    how many answered.
-  - `horizon-launcher agent-config [--client ID] [--json] [--test]` prints the same thing.
 - **Game, Horizon Settings > AI Agent:**
   - **Agent Control** (`agentControl` in horizon-extras.txt, off by default) opens the default
     endpoint (`$HORIZON_CONTROL`, else `horizon-control.sock` in the runtime directory, or
     `horizon-control.json` in the temporary directory on Windows) in a game the player started.
-    `horizon-launcher mcp` reaches it as it is, with no second server. Turning it off closes the
-    endpoint and stops its listener.
+    Turning it off closes the endpoint and stops its listener.
   - The page shows whether a client is connected (`Server::clients`), when the last command came,
     and the socket's name.
   - **Copy Connection Details** copies the socket path, a `horizon-ctl --socket ... state` line
     and an `mcpServers` config for this game's `horizon-ctl mcp`. That config points into the
-    version's folder, so it stops working once the launcher removes that version; an agent that
-    already has `horizon-launcher mcp` does not need it.
-- **The default:** a game an agent starts (`play` in MCP, `horizon-ctl launch`, `--control`) is
+    version's folder, so it stops working once that version is removed.
+- **The default:** a game an agent starts (`horizon-ctl launch`, `--control`) is
   under control. A game the player starts from the window is not, until they turn Agent Control
   on. An open socket lets any program of that user drive the game, so it opens only when an agent
   asked for the game, or when the player chose it.
@@ -225,16 +148,11 @@ turn the switch off.
 
 ### One vocabulary
 
-- **A command has one name**, kebab-case, the same on the socket, in `horizon-ctl` and in the
-  launcher CLI. Its MCP tool is the name with `_` for `-` (`click-slot` is `click_slot`). In the
-  launcher, a subcommand's words are joined (`mods search` is `mods_search`). The launcher's MCP
-  offers every game tool as `game_<name>`, so none collides with its own (`logs` is on both
-  sides). A launcher tool whose name starts with `game_` (`game_args`) is matched first.
+- **A command has one name**, kebab-case, the same on the socket and in `horizon-ctl`.
+  Its MCP tool is the name with `_` for `-` (`click-slot` is `click_slot`).
 - **Arguments:** positional words, then `--flags`.
-  - The game: the `horizon-ctl` table (`Param`) is the source of truth. It generates the MCP
+  - The `horizon-ctl` table (`Param`) is the source of truth. It generates the MCP
     `inputSchema` and the reference. A game command is not done until it is in that table.
-  - The launcher: the clap definition is the source of truth. Give every argument a help line;
-    it becomes the tool's description.
 - **Replies are one JSON object.** A query returns its data; an action returns
   `{"ok": true, ...}` plus what changed (`clicked`, `screen`, `drops`...).
 - **Errors** are `{"error": "<sentence an agent can act on>", "kind": "<reason>"}`. The kinds:
@@ -259,24 +177,19 @@ turn the switch off.
 
 - **Local only.** The socket is a Unix socket in the user's runtime directory, or a TCP port on
   127.0.0.1 behind a 128-bit token in a file only the user can read. It is never `0.0.0.0` and
-  never a network listener. Both MCP servers use stdio.
+  never a network listener. The MCP servers use stdio.
 - **Confirm what can't be undone.** A command that deletes the player's things requires
   `confirm` and carries the MCP `destructiveHint`. In the game these are `world-delete`, `fill`
-  and `setblock` (the table's `DESTRUCTIVE`); in the launcher, `remove`, `modpack remove`,
-  `mods remove`, `servers forget` and `account sign-out` (`cli_tools::DESTRUCTIVE`).
+  and `setblock` (the table's `DESTRUCTIVE`).
   Without `confirm: true` the call is refused and the message says to ask the player. In the game
-  CLI the flag is `--confirm`. The launcher CLI asks nothing: a person typing `remove` meant it.
+  CLI the flag is `--confirm`.
 - **Ask before reaching out.** A command that sends data or reaches other people carries
   `openWorldHint`, and its description says "only when the player asks". In the game these are
-  `connect`, `lan`, `friends`, `chat` and `command`; in the launcher, `servers create` and
-  `share-log`. `play`'s `join` argument says the same. Bug and benchmark reports stay local;
+  `connect`, `lan`, `friends`, `chat` and `command`. Bug and benchmark reports stay local;
   there is no telemetry or data collection switch ([Horizon sends nothing](telemetry.md)).
 - **No secrets.** No surface returns tokens, session files, keychain entries or invite secrets
   the player didn't ask to share:
-  - accounts are names and UUIDs;
-  - sign-in is a device code the player enters;
-  - `--session-file` is read once and deleted;
-  - `servers` reads names and addresses only.
+  - `--session-file` is read once and deleted.
 - **Vanilla behaviour untouched.** Control code reads state and synthesizes the input events a
   player produces; registering widgets for the tree draws nothing. A change to game files runs
   `tools/parity.py --changed origin/main`.
@@ -452,7 +365,6 @@ of the frame ([#8750](https://github.com/horizon-rust/horizon/issues/8750)).
 - **Unit tests:**
   - horizon-ctl: the table, the schemas, the reference, the No AI refusal, the destructive and
     network annotations;
-  - the launcher: generated tools, `confirm`, the reference, the agent configs;
   - `horizon_core::no_ai`;
   - `options_ui`: the AI Agent page, and that No AI hides it;
   - `input_trace`: origins, the ring, the intrusion rule, `input-log` and the recording writer;
@@ -465,8 +377,6 @@ of the frame ([#8750](https://github.com/horizon-rust/horizon/issues/8750)).
   - `setting`: Agent Control on opens the endpoint, the AI Agent page, Copy, and off closes it;
   - `repro`: origins in `state`/`input-log`, record-start/stop, the bundle's entries, and a
     replay ending near the recorded state.
-- **`tools/launcher_mcp_e2e.py`** drives `horizon-launcher mcp`: the generated tools, `play` and
-  the `game_*` tools, `confirm`, `agent-config` and `--test`, and No AI.
 
 ## Later
 
@@ -476,6 +386,3 @@ These are tracked in FEATURES.md (LATER):
   `options-get` and `options-set`.
 - Adding and removing saved servers by command.
 - `subscribe`: events as a stream on one connection.
-- Launcher window screenshots in this page's PRs.
-- No AI changed in the launcher while a game is open: the game rewrites its extras when it saves.
-- A confirmation question in the launcher CLI for destructive commands.

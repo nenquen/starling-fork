@@ -2,7 +2,7 @@
 
 How the Horizon Team and the council keep Horizon working when no AI agent is running and the maintainer's machines
 are off. Each section says what normally happens by itself, who can do it by hand, and what to do when it breaks.
-How decisions are made is in [GOVERNANCE.md](../GOVERNANCE.md); how a change reaches players is in
+How decisions are made is in [GOVERNANCE.md](GOVERNANCE.md); how a change reaches players is in
 [release-flow.md](release-flow.md). This page only says how to operate them.
 
 ## Who can do what
@@ -53,13 +53,12 @@ Everything below runs by itself on GitHub; you only step in when something is wr
   council's choice; until it decides, leave the label to the maintainer.
 - **Stopping Nightlies:** open an issue about the problem and label it `release-blocker`. Nothing is published
   while it is open, forced builds included. Close it when the fix is on main.
-- **Rolling back:** revert the pull request and merge the revert. Players can pick an earlier build on the
-  launcher's Versions page meanwhile.
+- **Rolling back:** revert the pull request and merge the revert. Players can pick an earlier build from the
+  releases meanwhile.
 - **The reviewers' picks:** `/nightly status` shows the set, `/nightly clear` builds main alone.
-- **Launcher releases** follow the same train (`launcher.yml`).
 
 The Nightly's macOS builds, its smoke test and parity-main run on the maintainer's Mac mini. While it is off,
-**no Nightly and no launcher release can be published**: players keep the last ones, which keep working. See below.
+**no Nightly can be published**: players keep the last one, which keeps working. See below.
 
 ## Self-hosted runners are offline
 

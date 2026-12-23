@@ -465,7 +465,7 @@ These checks use synthetic packs and temporary profiles; in-game rendering still
 resources and has not been verified for this local batch.
 
 `check <jar> <out>` takes one mod jar on its own, as the launcher's mod browser installs it
-([mod-browser.md](mod-browser.md)): it carries the jar into `<out>/carry/` and reads its class
+: it carries the jar into `<out>/carry/` and reads its class
 files (constant pool, superclass, declared methods; no decompiling) for what the carry can't
 take, then writes the verdict to `<out>/check.json`. **Works**: content only, and the code just
 registers it. **Partly**: the content ports, and the code features listed don't (block entities,

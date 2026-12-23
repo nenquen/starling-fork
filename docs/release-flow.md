@@ -4,7 +4,7 @@ How a change gets from a pull request to players: the checks a pull request pass
 automatic releases that follow. Releases are automatic and frequent so the latest Horizon is always playable.
 Since 2026-10-28 Horizon ships only the **Nightly** (Ludovic's decision; the Team proposed it): the batch train builds
 a Nightly instead of a `vX.Y.Z` release, it is published once its smoke test passed and no `release-blocker` is open,
-and every launcher and `horizon-server update` install it ([Nightly only](#nightly-only)).
+and `horizon-server update` install it ([Nightly only](#nightly-only)).
 
 ## Pull request checks
 
@@ -61,7 +61,7 @@ alone, with a warning. The check is still reported on the head.
    `horizon-prepare sounds` made from the maintainer's own game; the Mac mini has no official launcher of its own)
    and cloned into each preparation (not linked: vanilla's packs refuse symbolic links), for the audio harnesses.
    `tools/prepare_output.py check` then compares what was prepared with `crates/horizon-prepare/output-versions.txt`:
-   launchers keep a player's prepared resources across releases whose preparer declares the same `OUTPUT_VERSION`
+   prepared resources are kept across releases whose preparer declares the same `OUTPUT_VERSION`
    (`crates/horizon-prepare/src/lib.rs`), so a change to the prepared files fails here until it bumps the number
    and appends the new digest (the error gives both lines).
 3. `tools/parity.py --changed <base sha>` picks the harnesses whose traced dependencies (their script, Python
@@ -149,7 +149,7 @@ paths, `lan_e2e`, a screenshot for anything visible) before it merges. Risky mea
 - the network or the server thread: `horizon-protocol`, `net.rs`, `remote*.rs`, `lan/`, `lan*.rs`,
   `integrated.rs`, `levels.rs`, `dedicated*`;
 - world generation (`worldgen/`): seeds must keep generating the same terrain;
-- the launcher's installs and updates, or the mod runtime;
+- the mod runtime;
 - the harnesses themselves (`tools/test_*_parity.py`, the Java oracles): a wrong harness hides regressions;
 - over ~500 lines of code ([what counts](../CONTRIBUTING.md#pull-requests)), or `parity` failed, was skipped or ran no harness for gameplay code.
 
@@ -206,8 +206,8 @@ Three kinds of game build (CI tiers, owner 2026-11-13):
 
 | Build | Who starts it | What it needs | Published as |
 |---|---|---|---|
-| [Snapshot](#snapshot) | root, by dispatching `release.yml -f kind=snapshot -f dry_run=false` on main | the gate (`lint`, `verify`, `verify-static`, `launcher`) green on that commit | pre-release `snapshot-<date>-<short>`; no launcher offers it |
-| Nightly | the [daily run](#daily-run), when every leg is green | `daily-green` on that commit, with its SDK | pre-release `nightly`, every launcher's update |
+| [Snapshot](#snapshot) | root, by dispatching `release.yml -f kind=snapshot -f dry_run=false` on main | the gate (`lint`, `verify`, `verify-static`) green on that commit | pre-release `snapshot-<date>-<short>`; no update channel offers it |
+| Nightly | the [daily run](#daily-run), when every leg is green | `daily-green` on that commit, with its SDK | pre-release `nightly` |
 | Release (`v*`) | by hand, from a Nightly | | the release |
 
 ### Snapshot
@@ -229,14 +229,13 @@ commit on main. In order:
    and publishes the pre-release `snapshot-<date>-<short>` titled "Snapshot <date> · <short>". A snapshot of a
    commit already published that day is skipped. Snapshots older than 7 days are deleted, never the newest one,
    and never an `sdk-<sha>` SDK. The snapshot carries its SDK's `sdk.json` in its signed sums, as the Nightly does,
-   so the launcher reads its build id from it and builds native mods against `sdk-<sha>`.
+   so the native-mod build reads its build id from it and builds against `sdk-<sha>`.
 
 It never touches the `nightly` tag or channel, its rotation, its `nightly-source/` tags or `daily-green`. A dry run
 (the default for a dispatch, and any run off main) builds, indexes and signs the SDK with a throwaway key
 (`sdk-publish.yml` with `publish: false`, run only when `sdk-<sha>` does not exist yet), builds the game (a
-`nightly build` dry run, signed with a throwaway key) and publishes nothing; its summary names what a real run would publish. No launcher lists a
-snapshot or updates to one; a developer installs one with `horizon-launcher install snapshot-<date>-<short>`, which
-looks the tag up on its own and checks its signature for exactly that version.
+`nightly build` dry run, signed with a throwaway key) and publishes nothing; its summary names what a real run would publish. No update channel lists a
+snapshot; a developer installs one by hand and checks its signature for exactly that version.
 
 ### Daily run
 
@@ -245,8 +244,7 @@ dispatches it (`-f commit=<sha>`, `-f dry_run=false` to write). One run runs and
 dispatch replaces an older waiting one. The schedule stops when main's head already has a completed real daily run;
 a hand dispatch never does, so it retries a run whose tag move, issues or nightly failed. Its legs are the workflows that left main pushes:
 the ignored-tests data shards (`ignored-tests.yml`), the wasm fixture and guest stacks (`wasm-mods.yml`),
-`fn-replace-check.yml`, the native linkage probe (`native-dylib-probe.yml`), the launcher's Windows runtime-lease
-tests (`launcher-windows-check.yml`), the machine sample built against the commit's mod API (`machine-sample.yml`)
+`fn-replace-check.yml`, the native linkage probe (`native-dylib-probe.yml`), the machine sample built against the commit's mod API (`machine-sample.yml`)
 and the prebuilt SDK of the commit
 (`prebuilt-game-build.yml`; each leg packs its slices, and `sdk-publish` signs and publishes them as the mod SDK's
 release `sdk-<sha>` (`sdk-publish.yml`) only after a green summary on a real run on main, before the Nightly that
@@ -280,7 +278,7 @@ flowchart LR
     nightly --> gate{"smoke test drew a world,<br/>no release-blocker is open"}
     gate -- no --> nothing(["nothing is published"])
     gate -- yes --> publish["publish the nightly pre-release<br/>notes: what merged since the last one"]
-    publish --> launcher(["every launcher and server installs it"])
+    publish --> players(["players and servers install it"])
     publish --> kira(["Kira posts it; the first after<br/>20:00 UTC pings, once a day"])
 ```
 
@@ -310,17 +308,10 @@ commits) since the commit the published Nightly was built on:
 ### Nightly only
 
 Ludovic decided on 2026-10-28 that Horizon ships only the Nightly. No `vX.Y.Z` game release is made any more:
-the last one stays GitHub's *latest*, so launchers and servers from before the switch (which don't read Nightlies)
-keep a working build until they update themselves. `.github/release-line.txt` still numbers the launcher's releases
-(`launcher@X.Y.Z`).
+the last one stays GitHub's *latest*, so servers from before the switch (which don't read Nightlies)
+keep a working build until they update themselves.
 
-- **Launchers** (#3342) install the current `nightly` pre-release as their update, as the version
-  `nightly-<date>-<commit>`, after checking its checksums signed for the Nightly channel. A player on the newest
-  release, on a Nightly or on nothing moves to it at the next check; a version picked by hand or pinned by an
-  instance stays. Worlds are in the game's folder, never in a version's, so nothing touches them. The "Nightly
-  builds" setting is gone. The last week's Nightlies (`nightly-<date>`) and the old releases stay on the Versions
-  page.
-- **Servers** (#3331): `horizon-server update`, `install.sh` and `install.ps1` follow the Nightly the same way.
+- **Servers** (#3331): `horizon-server update`, `install.sh` and `install.ps1` follow the Nightly.
 - **Kira** posts each Nightly in #releases; the bug template asks for the version the game shows.
 - **Everyone gets the reviewers' picks.** A Nightly is main plus the pull requests the trusted reviewers picked
   ([below](#trusted-reviewers-pick-the-nightlys-pull-requests)), so a pick reaches every player with the next
@@ -330,9 +321,9 @@ keep a working build until they update themselves. `.github/release-line.txt` st
 
 | Label | Effect |
 | --- | --- |
-| `feature` | Listed under **New** in the Nightly's and the launcher's notes |
+| `feature` | Listed under **New** in the Nightly's notes |
 | `release-now` | A Nightly as soon as main's checks and parity-main pass, past the batch rule and the day's cap |
-| `skip-release` | Doesn't trigger a Nightly or a launcher release and isn't listed in the notes |
+| `skip-release` | Doesn't trigger a Nightly and isn't listed in the notes |
 | `run-parity` | Runs the parity job once on a fork's pull request |
 | `full-parity` | Runs the pull request's parity job on playhorizon's runner only (a change every harness reaches) |
 | `parity-regression` | Opened by the nightly audit for a harness that fails on main |
@@ -360,8 +351,7 @@ GitHub jobs keep their Cargo caches (`Swatinem/rust-cache`); the Mac mini keeps 
 runs the game: GitHub's runners have neither a GPU worth the name nor the game files.
 
 The musl archive is an optional manual download for musl-based Linux desktops; see
-[installation and updates](native-client.md#musl-linux-manual-installation). The launcher still selects the
-standard glibc archive. The musl client and tools keep audio and controllers enabled and link musl dynamically
+[installation and updates](native-client.md#musl-linux-manual-installation). The musl client and tools keep audio and controllers enabled and link musl dynamically
 (`-C target-feature=-crt-static`) to load graphics and window libraries at runtime. A failed musl build does
 not block other platforms: signing and publication omit the missing archive with a warning. The dedicated
 server archive remains glibc; the bundled musl `horizon-server` refuses automatic updates to glibc archives.
@@ -380,12 +370,12 @@ Building Windows ARM64 locally: [Windows ARM64](windows-arm64.md).
 and `### Fixed`, one line per pull request: its title, its number, the issues it closes; `release_train.bullet`),
 then the picked pull requests (`### Not merged yet`), `### Known issues` (the bullets of
 [docs/known-issues.md](known-issues.md)), thanks to outside contributors, the source commit and the disclaimer. The
-title stays `Nightly <date> · <commit>`, which launchers and servers read the version from. Pull request titles
+title stays `Nightly <date> · <commit>`, which servers read the version from. Pull request titles
 are written for players, since they become the notes.
 
 Kira posts every Nightly once in Discord's #releases. It pings the releases role at most once a day: the first
 Nightly published after 20:00 UTC, with a short list of what came out since its last ping. Every other post is
-silent (no ping and Discord's @silent flag). Launcher releases post without a ping.
+silent (no ping and Discord's @silent flag).
 
 ### One channel
 
@@ -396,7 +386,7 @@ Nightly was opt-in beside it. Since 2026-10-28 the one channel is the Nightly ([
 
 ### Signed checksums
 
-Every game and launcher release carries `SHA256SUMS` (the archives' SHA-256, `sha256sum`'s format) and
+Every game release carries `SHA256SUMS` (the archives' SHA-256, `sha256sum`'s format) and
 `SHA256SUMS.sig`: one base64 Ed25519 signature per line over `horizon release <tag>\n` followed by SHA256SUMS,
 so a signed list can't be reused under another tag.
 
@@ -406,16 +396,16 @@ so a signed list can't be reused under another tag.
   runs, which sign with a throwaway key). No code from the repository runs beside the key, so no pull request
   can read it by changing what a build compiles; the key is in no file, no log and no password vault, and nobody
   needs to read it.
-- The publish job then checks the signature the way launchers do (`horizon-release-sign verify --publishing`,
+- The publish job then checks the signature the way clients do (`horizon-release-sign verify --publishing`,
   crates/horizon-release-sign), against the public keys built in from
   `crates/horizon-release-sign/release-keys.txt`. While that file lists no key, releases go out with SHA256SUMS
   alone and a warning (today's releases keep working). Once it lists one, a missing secret or a key it doesn't
-  list fails the release before anything is published, instead of publishing something launchers would refuse.
+  list fails the release before anything is published, instead of publishing something clients would refuse.
 - Making the key: `tools/ci/new_release_key.sh` pipes a new key from `horizon-release-sign keygen` straight into
   `gh secret set RELEASE_SIGNING_KEY --env release` and prints only the public key, which then goes into
   release-keys.txt by pull request.
 
-**Releases from before signing.** The launcher and `horizon-server update` install only signed releases, with
+**Releases from before signing.** `horizon-server update` installs only signed releases, with
 one exception, so a player or a server can still go back to an older version: every release published before
 signing began has its archives' SHA-256 pinned in `crates/horizon-release-sign/legacy-releases.txt`, built into
 both. Those releases install only with exactly those files, whatever GitHub serves for them later. The file was
@@ -428,13 +418,13 @@ turns:
 
 1. `tools/ci/new_release_key.sh <the empty name>` makes the next key; add its public key to release-keys.txt
    beside the old one. From then on every release is signed with both keys (one line each).
-2. Wait until launchers and servers built with both keys are in use (a few weeks: launchers update themselves).
+2. Wait until builds with both keys are in use (a few weeks).
 3. Delete the old key's secret (`gh secret delete <its name> --env release`) and its line in release-keys.txt.
    The next rotation makes its new key under the name just freed.
 
 If the old key may have leaked, skip the wait: remove its public key from release-keys.txt at once and delete
-its secret. Launchers built before the new key cannot check releases signed only with it: they refuse to install
-them with a clear message, and players download the launcher again from the website once.
+its secret. Clients built before the new key cannot check releases signed only with it: they refuse to install
+them with a clear message.
 
 ### Starting one by hand
 
@@ -447,7 +437,7 @@ gh workflow run release --ref main -f dry_run=false -f force=true   # a Nightly 
 ### Pausing
 
 ```sh
-gh variable set RELEASES_PAUSED --body 1     # no automatic Nightly or launcher releases
+gh variable set RELEASES_PAUSED --body 1     # no automatic Nightly releases
 gh variable delete RELEASES_PAUSED           # back on; the next run catches up
 ```
 
@@ -459,8 +449,7 @@ open `release-blocker`. The reviewers' `/nightly` and the 20:17 UTC build still 
 
 To stop the next Nightlies while a problem is fixed, label an issue about it `release-blocker`. The way out is
 forward: revert the pull request (or `/nightly remove` a pick), label the revert `release-now`, and a fixed Nightly
-is out as soon as main's checks and parity-main pass. Meanwhile a player can pick an earlier build on the launcher's
-Versions page (the last week's `nightly-<date>`, or a `vX.Y.Z`), and `horizon-server update --version <tag>` does
+is out as soon as main's checks and parity-main pass. Meanwhile a player can pick an earlier build from the releases (the last week's `nightly-<date>`, or a `vX.Y.Z`), and `horizon-server update --version <tag>` does
 the same for a server.
 
 ## Prebuilt SDK retention design (arismoko/horizon, #3011)
@@ -608,51 +597,6 @@ Implementation review must exercise these outcomes with synthetic paginated rele
 controlled publication/deletion interleavings, including annotated tags, API errors and partial mutation failure.
 No SDK compilation is needed to evaluate this design.
 
-## Launcher releases
-
-`.github/workflows/launcher.yml` releases the launcher the same way. It starts on a push to main that changes
-`launcher/`, `crates/horizon-prepare/` or `crates/horizon-theme/` (what the launcher builds in), every hour at :47,
-and by hand; pushes to `launcher` and `launcher-*` branches only build.
-
-- `tools/release_train.py decide --kind launcher` counts the pull requests merged since the last published
-  launcher release that changed those paths (not `launcher/links.json`, which the launcher reads from main, nor
-  tests or Markdown), with the same batching rule (5 pull requests settled 5 minutes, or the oldest 6 hours), `release-now`, `skip-release` and `RELEASES_PAUSED`.
-- The tag is `launcher@X.Y.Z` on the release line (`launcher@0.2.0` first; the game and the launcher count their
-  patches separately). Without `.github/release-line.txt`, `launcher-vX.Y.Z`: the patch after the last launcher tag,
-  or the next minor (`X.Y+1.0`) when one of those pull requests is labelled `feature`. `launcher-v0.2.0` was taken
-  long before 0.2, hence the new prefix.
-- No version-bump commits: the build gets the version in `HORIZON_LAUNCHER_VERSION` and the tag in
-  `HORIZON_LAUNCHER_TAG`, which `launcher/src/backend.rs` reads with `option_env!` (falling back to `Cargo.toml`'s),
-  so `--version`, the window, the User-Agent and the self-update comparison all use them. Each build checks
-  `--version` says it.
-- Linux on GitHub `ubuntu-22.04`, Windows x64 on `windows-latest`, Windows ARM64 on `windows-11-vs2026-arm`, and
-  macOS on the Mac mini's runner; each runs the launcher's tests and checks its libraries. The smoke test installs
-  the newest game build for that platform; Intel macOS skips only the install step while no matching build is
-  available yet, and Windows ARM64 installs the x64 build (under emulation) from a Nightly without an ARM64 one.
-- Published with `--latest=false`: the repository's latest release stays a game release. Notes list the pull
-  requests under New and Fixed; Kira posts launcher releases without pinging.
-- Windows also publishes `horizon-launcher-setup.exe` (x64) and `horizon-launcher-setup-arm64.exe`, the launcher's
-  binary under another name: with no
-  arguments it opens the per-user setup (`launcher/src/installer.rs`) instead of Home, and
-  `horizon-launcher.exe uninstall` removes it again. Both files are in the release's signed `SHA256SUMS`.
-
-Making a launcher release GitHub's latest instead would break servers: every `horizon-server` already installed,
-`install.sh` and `install.ps1` ask for `releases/latest` and expect the game's archives there, and a server that
-can't update can't fetch the fix either. So the game release stays the latest, and it sends people to the launcher
-(#1647): its notes open with a "Want to play? Download the Horizon launcher" block (`PLAYERS` in
-`tools/release_train.py`: raw HTML, which GitHub shows and launchers' notes skip; the site's Releases page leaves
-it out too), which `PLAYERS_FOOTER` repeats above the disclaimer at the end, and its archives carry labels ("Game files the
-launcher installs: Linux (…)") that GitHub shows in place of the file names. Everything that downloads matches
-the asset's name, which is unchanged.
-
-Starting by hand, pausing and rolling back work as for the game (`gh workflow run launcher …`,
-`RELEASES_PAUSED`, `gh release edit launcher@X.Y.Z --draft`). Launchers older than the withdrawn release then
-see the previous one as the newest; launchers that already updated keep running.
-
-With several game releases a day, the newest launcher release soon falls out of the newest 100 releases the
-launcher and the website read: both then look the newest launcher tags up one by one
-(`git/matching-refs/tags/launcher@`, then `launcher-v` if there is none, then `releases/tags/<tag>`).
-
 ## Nightly channel
 
 `.github/workflows/nightly-build.yml` builds and publishes the Nightly, the only build players get since
@@ -662,7 +606,7 @@ launcher and the website read: both then look the newest launcher tags up one by
 reviewers picked, merged in their order; with none picked, that commit alone (`tools/ci/nightly.py pick`). No green
 commit (main's newest `checks` or `parity-main` run failed) builds nothing. A night with nothing new publishes nothing. A pull request goes in without a review: a trusted
 reviewer or Ludovic can pick any open pull request to main, reviewed or not (Ludovic, 2026-10-30, at the Team's
-request, because they were often blocked on the launcher; from 2026-10-28 it needed an approving review at the
+request; from 2026-10-28 it needed an approving review at the
 head that is built). The guards stay: the pull request must be open and target main, it must leave the
 CODEOWNERS-guarded files alone, the sets and builds stay capped, `paused` stops the reviewers, Ludovic's `remove`
 sticks, and the build runs without secrets. Each pull request is built at the head it was picked at; a push after
@@ -671,8 +615,8 @@ the pick waits until someone picks it again (`/nightly add`).
 Every Nightly ships its exact source. Its notes name the commit; `horizon-source.tar.gz` on the release is that
 commit's `git archive`, signed with the builds in `SHA256SUMS`; and `nightly.py keep-source` tags the commit
 `nightly-source/<date>-<short>`. That tag is never pruned, unlike the `nightly-<date>` release and the
-`nightly/build-*` branch (7 days each), because native mods pin a Nightly's commit and the launcher downloads that
-commit's source to build them ([modding/src/how-to/native-mods.md](modding/src/how-to/native-mods.md)).
+`nightly/build-*` branch (7 days each), because native mods pin a Nightly's commit and their build downloads that
+commit's source ([modding/src/how-to/native-mods.md](modding/src/how-to/native-mods.md)).
 
 ### Trusted reviewers
 
@@ -739,7 +683,7 @@ comment on any issue or pull request (`.github/workflows/nightly-command.yml`, `
   2026-10-27), and lists each in its summary. It never deletes the newest build, a build a published `nightly` or
   `nightly-<date>` release points to, or any other branch (`nightly.py prune-builds`).
 - **Refused.** A pull request that changes a path CODEOWNERS gives to Ludovic (`.github/`, `tools/ci/`, the
-  signing and update code, `launcher/src/backend.rs`, `launcher/links.json`…), more than 30 in a set, and more than
+  signing and update code…), more than 30 in a set, and more than
   12 builds a day (the scheduled one always runs; 6 until 2026-10-28).
 - **No repository role.** Reviewers need no permission on the repository: the list file and the workflow are the
   whole of it.
@@ -773,8 +717,8 @@ comment on any issue or pull request (`.github/workflows/nightly-command.yml`, `
   requests' parity queue; same machine and trust as the `horizon-game` runner), never the release runner
   (`MAC_RUNNER`), and its Rust cache has its own key and is never saved. A trusted build doesn't use the machine's
   shared sccache, which pull requests' jobs write (`HORIZON_NO_SCCACHE`, `tools/ci/runner-env.sh`).
-- **Players.** Every launcher and `horizon-server update` install the `nightly` pre-release
-  ([Nightly only](#nightly-only)). It is never GitHub's latest: the last `vX.Y.Z` stays that, for launchers,
+- **Players.** `horizon-server update` installs the `nightly` pre-release
+  ([Nightly only](#nightly-only)). It is never GitHub's latest: the last `vX.Y.Z` stays that, for
   servers and `install.sh` from before the switch.
 
 ```sh

@@ -99,7 +99,7 @@ Cargo's explicit target keeps those flags off host proc-macros. Multiple version
 of a target dependency are legitimate: uniqueness is required only when selecting
 a named extern or publishing an internals facade, never across the whole SDK.
 
-To rebuild and prove the archive with the launcher's pinned Rust toolchain active:
+To rebuild and prove the archive with the pinned Rust toolchain active:
 
 ```sh
 python3 tools/prebuilt_game.py build prebuilt
@@ -110,7 +110,7 @@ python3 tools/native_dylib_probe.py --sdk prebuilt --output target/native-dylib-
 
 For a server archive, add `--server` to the build command. Use a fresh
 `CARGO_TARGET_DIR` when collecting a clean-build proof; all commands must use the
-same compiler as `launcher/src/rust_toolchain.rs`.
+same compiler as `tools/ci/rust-version`.
 
 ## Upstream service contracts carried by this sync
 

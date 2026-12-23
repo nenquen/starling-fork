@@ -64,8 +64,8 @@ Prefer a local SSD for resources, Cargo output and `.local/`.
 
 Paper is fetched by `server_bench.paper_jar` into `.local/`, with SHA-256 checking.
 The harness seeds Paper's Mojang cache from the imported pinned jar. Each server
-gets a scratch game directory and fresh Horizon/launcher/XDG homes, audio disabled
-and launcher self-updates disabled; runs do not use real player saves or settings.
+gets a scratch game directory and fresh Horizon/XDG homes, audio disabled;
+runs do not use real player saves or settings.
 Never commit or upload jars, prepared resources or world directories.
 
 ## Read a report

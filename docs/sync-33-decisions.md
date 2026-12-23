@@ -15,9 +15,8 @@ No local tests, clippy, harnesses or game runs are permitted for this sync. Only
 - `crates/horizon-server/Cargo.toml`: take upstream's removal of direct `horizon-bench`; the server probes already use `horizon_platform::bench`. Retain incoming direct anticheat/chat-filter dependencies.
 - `crates/horizon-threads/Cargo.toml`: upstream `alloc-census = ["alloc-count"]`; retain both fork allocation-test features.
 - `crates/horizon-client/Cargo.toml`: incoming allocator feature propagation and allocation counting; retain fork Windows prebuilt allocator documentation and mod test edges.
-- `Cargo.lock` and `launcher/Cargo.lock`: preserve the fork's locked registry versions, resolve incoming additional packages, and keep the newly introduced protobuf packages at upstream's exact `0.14.4` versions. No pre-existing locked registry package/version is removed. Both `object` versions coexist where the profiler and fork native machinery require different versions.
+- `Cargo.lock`: preserve the fork's locked registry versions, resolve incoming additional packages, and keep the newly introduced protobuf packages at upstream's exact `0.14.4` versions. No pre-existing locked registry package/version is removed. Both `object` versions coexist where the profiler and fork native machinery require different versions.
 - Automatic manifest merges retain the three new perf workspace members and their library/platform/official edges without removing mod dependencies.
-- The launcher drops its direct `horizon-bench` dependency; `launcher/src/perf.rs` uses `horizon_platform::bench`, taking upstream's own dependency and import changes.
 
 ## Workflow divergence
 
@@ -89,8 +88,6 @@ Each row names the exact conflicted path, including retired paths that remain de
 | `crates/horizon-world/src/level/tick.rs` | Incoming chunk/block attribution retained; fork fluid.tick_id() remains authoritative, not registry index. |
 | `docs/layers.md` | Fork optional-edge explanation retained over obsolete exception table; incoming capture hook, addresses and perf-share layering retained. |
 | `docs/native-mods.md` | Fork prebuilt SDK and typed service contracts retained; reject obsolete source-rebuild/versioned native ABI catalog. |
-| `launcher/Cargo.lock` | Fork locked graph plus incoming dependencies; preserve upstream prost family 0.14.4 pins. |
-| `launcher/src/native_mods/api.rs` | Fork slot/template generation retained, not upstream native ABI; generated allocator uses GameAllocator. |
 | `tests/test_game_home.py` | Union native dylib probe and profile client fixture exemptions. |
 | `tools/layers.json` | Incoming bench/perf classification and portable threads; retain fork discovery/mod crates and optional edges; remove obsolete bench exception. |
 | `xtask/src/main.rs` | Union fork mod-api/mixins-tool commands with incoming perf-wasm task and help. |

@@ -8,7 +8,7 @@ control socket. Design and inventory: [agent-control.md](../agent-control.md); f
 
 The game listens on a local control socket (a Unix socket, or localhost TCP with a token on Windows), takes one
 command per text line and answers one JSON line. `horizon-ctl` wraps it: it starts the game, sends commands and
-serves the same commands as MCP tools. The launcher's MCP server offers them too, as `game_<tool>`.
+serves the same commands as MCP tools.
 
 | | Count |
 | --- | --- |
@@ -22,8 +22,7 @@ serves the same commands as MCP tools. The launcher's MCP server offers them too
 1. Build `horizon-ctl` (`cargo build --profile fast -p horizon-client-lib --bin horizon-ctl`), then
    `horizon-ctl --socket $PWD/ctl.sock launch --world W --creative --wait --resources <prepared files>`.
 2. `horizon-ctl --socket … state`, `keys`, `turn`, `command`, `screenshot`, `quit`.
-3. For an agent: `horizon-ctl mcp`, or the launcher's `horizon-launcher mcp` with `agent-config` to connect a client
-   ([launcher-commands.md](../launcher-commands.md)).
+3. For an agent: `horizon-ctl mcp`.
 
 ## Reference
 
