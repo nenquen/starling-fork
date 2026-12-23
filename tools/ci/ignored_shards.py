@@ -12,8 +12,7 @@ place that names them. A shard is selected when a changed crate is its package o
 transitive dependency of it. Workspace-wide files, and any path no crate owns, select
 every shard; pushes to main always run everything (the `changes` job passes --all).
 crates/horizon-client holds horizon-client-lib's sources too (its [lib] path reaches
-into that tree), so that directory counts for both packages; the launcher is its own
-workspace (launcher/Cargo.lock) and selects nothing.
+into that tree), so that directory counts for both packages.
 """
 
 import json
@@ -38,10 +37,8 @@ SHARDS = ("horizon-client", "horizon-client-lib", "horizon-client-render", "hori
 # tests of every other package, and of the shard packages' targets their shard does not build (tools/ci/ignored_tests.py
 # daily_rows_groups). Coverage, not speed: without it those tests would run nowhere. Main's full matrix only.
 DAILY_ROWS = "daily-rows"
-# The leg that runs each workspace's daily rows. The launcher's get a leg of their own, on the same runner size: its
-# workspace builds GPUI and the launcher from nothing (25 minutes on 8 cores, measured cold), which does not fit beside
-# the other packages' groups in one 60-minute leg. Coverage, not spreading a slow job.
-DAILY_ROWS_LEGS = {".": DAILY_ROWS, "launcher": "daily-rows-launcher"}
+# The leg that runs each workspace's daily rows. Coverage, not spreading a slow job.
+DAILY_ROWS_LEGS = {".": DAILY_ROWS}
 # What a package's tests need built that `cargo test` does not build itself, by package: the one command, run
 # before its tests by `verify` (dyna-ci.yml), the launcher job and the daily run (tools/ci/ignored_tests.py), so they
 # cannot drift. horizon-mod-package's holder tests start the `holder_actor` example from beside their test executable
@@ -59,10 +56,9 @@ ROOT_WIDE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.t
 # The crates directory whose sources build more than one of the shard packages.
 SHARED_SOURCES = {"horizon-client": ("horizon-client", "horizon-client-lib")}
 # Workspaces of their own: nothing under them builds the shard packages.
-SEPARATE_WORKSPACES = ("launcher/",)
-# Every Cargo workspace whose tests the daily rows may name, by folder: the game's, and the launcher's own (its own
-# Cargo.lock; the daily-rows leg runs a launcher row from launcher/).
-WORKSPACES = (".", "launcher")
+SEPARATE_WORKSPACES = ()
+# Every Cargo workspace whose tests the daily rows may name, by folder: the game's.
+WORKSPACES = (".",)
 
 
 def expand(packages):

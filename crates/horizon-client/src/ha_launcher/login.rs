@@ -30,7 +30,12 @@ pub(super) struct Login {
     pub choosing: bool,
     pub providers: bool,
     pub offline: bool,
-    pub saved_accounts: Vec<Account>,
+    pub players: Vec<starling_account::Player>,
+    pub selected_key: Option<String>,
+    pub menu_for: Option<String>,
+    pub confirm_delete: Option<String>,
+    pub refreshed_name: Option<String>,
+    pub(super) refresh_rx: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     pub account_offset: usize,
     pub ely: bool,
     pub username: String,
@@ -50,7 +55,12 @@ impl Login {
             choosing: false,
             providers: false,
             offline: false,
-            saved_accounts: vec![],
+            players: vec![],
+            selected_key: None,
+            menu_for: None,
+            confirm_delete: None,
+            refreshed_name: None,
+            refresh_rx: None,
             account_offset: 0,
             ely: false,
             username: String::new(),
@@ -68,25 +78,33 @@ impl Login {
         login
     }
     pub(super) fn refresh_status(&mut self) {
-        let accounts = Accounts::load();
-        let account = accounts.selected().cloned();
-        self.saved_accounts = accounts.accounts;
-        self.profile = account.as_ref().map(|a| a.name.clone());
-        self.signed_in = account.is_some_and(|a| {
-            account::store()
+        let accounts = starling_account::Accounts::load(&crate::accounts::dir());
+        self.players = accounts.players();
+        let sel = accounts.player();
+        self.selected_key = sel.as_ref().map(|p| p.key());
+        self.profile = sel.as_ref().map(|p| p.name().to_owned());
+        self.signed_in = matches!(&sel, Some(starling_account::Player::Account(a))
+            if account::store()
                 .get(&a.key())
                 .ok()
                 .flatten()
-                .is_some_and(|s| serde_json::from_str::<Secrets>(&s).is_ok())
-        });
+                .is_some_and(|s| serde_json::from_str::<Secrets>(&s).is_ok()));
+    }
+    pub(super) fn take_refreshed_name(&mut self) -> Option<String> {
+        self.refreshed_name.take()
     }
     fn provider_name(&self) -> &'static str {
         self.profile
             .as_deref()
-            .and_then(|name| self.saved_accounts.iter().find(|a| a.name == name))
-            .map(|a| match a.provider {
-                account::Provider::Ely => "Ely.by",
-                account::Provider::Microsoft => "Microsoft",
+            .and_then(|name| {
+                self.players.iter().find(|p| p.name() == name)
+            })
+            .and_then(|p| match p {
+                starling_account::Player::Account(a) => Some(match a.provider {
+                    account::Provider::Ely => "Ely.by",
+                    account::Provider::Microsoft => "Microsoft",
+                }),
+                starling_account::Player::Offline(_) => None,
             })
             .unwrap_or("Microsoft")
     }
@@ -154,6 +172,28 @@ impl Login {
     /// including when the account panel was closed during browser sign-in.
     pub fn poll(&mut self) -> bool {
         let mut completed = false;
+        let outcome = self
+            .refresh_rx
+            .as_ref()
+            .and_then(|rx| match rx.try_recv() {
+                Ok(result) => Some(Some(result)),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+            });
+        if let Some(outcome) = outcome {
+            self.refresh_rx = None;
+            completed = true;
+            match outcome {
+                Some(Ok(())) => {
+                    self.refresh_status();
+                    self.refreshed_name = self.profile.clone();
+                }
+                Some(Err(e)) => {
+                    self.message = e;
+                }
+                None => {}
+            }
+        }
         if let Some(task) = &self.task {
             self.state = Some(task.state());
             if let Some(SignInState::Done(result)) = &self.state {
@@ -219,16 +259,28 @@ impl Login {
     pub fn sign_out(&mut self) {
         self.close();
         self.visible = true;
-        let mut accounts = Accounts::load();
-        if let Some(a) = accounts.selected().cloned() {
-            self.message = match accounts
-                .remove_when_idle(account::store(), &a.key())
-                .and_then(|_| accounts.save())
-            {
-                Ok(()) => "Signed out. Offline play is available.".into(),
-                Err(e) => e,
-            };
-        }
+        let saved = starling_account::Accounts::load(&crate::accounts::dir());
+        self.message = match saved.player() {
+            Some(starling_account::Player::Account(a)) => {
+                let mut accounts = Accounts::load();
+                match accounts
+                    .remove_when_idle(account::store(), &a.key())
+                    .and_then(|_| accounts.save())
+                {
+                    Ok(()) => "Signed out. Offline play is available.".into(),
+                    Err(e) => e,
+                }
+            }
+            Some(starling_account::Player::Offline(_)) => {
+                let mut accounts = saved;
+                accounts.offline_selected = None;
+                match accounts.save(&crate::accounts::dir()) {
+                    Ok(()) => "Signed out. Offline play is available.".into(),
+                    Err(e) => e,
+                }
+            }
+            None => "Signed out. Offline play is available.".into(),
+        };
         self.refresh_status();
     }
     pub fn copy_code(&mut self) {
@@ -277,34 +329,59 @@ impl Login {
         action: Action,
     ) {
         let [x, y, w, h] = rect;
-        ui.rounded(x, y, w, h, 14.0, login_surface());
-        ui.border(
+        ui.rounded(
             x,
             y,
             w,
             h,
-            14.0,
+            16.0,
+            if current {
+                login_surface_high()
+            } else {
+                login_surface()
+            },
+        );
+        // Radio: ring with a filled dot when current (Zalith's AccountItem).
+        let radio = 22.0;
+        let ry = y + (h - radio) * 0.5;
+        ui.rounded(x + 14.0, ry, radio, radio, radio * 0.5, login_surface_high());
+        ui.border(
+            x + 14.0,
+            ry,
+            radio,
+            radio,
+            radio * 0.5,
             if current {
                 login_accent()
             } else {
                 login_border()
             },
         );
-        let avatar = (h - 12.0).clamp(30.0, 40.0);
-        ui.avatar_head_2d(x + 10.0, y + (h - avatar) * 0.5, avatar, name);
-        let tx = x + avatar + 22.0;
-        let fitted = ui.fit_text(Face::SemiBold, 14.0, name, (w - avatar - 56.0).max(60.0));
-        ui.text(Face::SemiBold, 14.0, tx, y + 7.0, login_text(), &fitted);
+        if current {
+            ui.rounded(
+                x + 14.0 + radio * 0.28,
+                ry + radio * 0.28,
+                radio * 0.44,
+                radio * 0.44,
+                radio * 0.22,
+                login_accent(),
+            );
+        }
+        let avatar = (h - 12.0).clamp(30.0, 44.0);
+        ui.avatar_head_2d(x + 48.0, y + (h - avatar) * 0.5, avatar, name);
+        let tx = x + 48.0 + avatar + 14.0;
+        let fitted = ui.fit_text(Face::SemiBold, 14.5, name, (w - (tx - x) - 16.0).max(60.0));
+        ui.text(Face::SemiBold, 14.5, tx, y + 10.0, login_text(), &fitted);
         let detail = if current {
-            format!("{detail} · Current")
+            format!("{detail} \u{2022} Current")
         } else {
             detail.to_owned()
         };
         ui.text(
             Face::Regular,
-            11.5,
+            12.0,
             tx,
-            y + h - 21.0,
+            y + h - 22.0,
             if current {
                 login_accent()
             } else {
@@ -312,15 +389,6 @@ impl Login {
             },
             &detail,
         );
-        if current {
-            ui.icon(
-                Icon::Check,
-                x + w - 30.0,
-                y + (h - 18.0) * 0.5,
-                18.0,
-                login_accent(),
-            );
-        }
         targets.push(([x, y, w, h], action));
     }
 
@@ -348,23 +416,8 @@ impl Login {
             }
         }
         let theme = crate::ha_launcher::client::ui_theme::active_theme();
-        ui.fill(
-            0.0,
-            0.0,
-            ui.w,
-            ui.h,
-            color::with_alpha(theme.bg_solid, 0.65 * modal_t),
-        );
-        ui.rounded(
-            x + 2.0,
-            y + 8.0,
-            w,
-            h,
-            26.0,
-            color::hex(0x000000, (90.0 * modal_t) as u8),
-        );
+        // No scrim, no drop shadow, no border: the sheet is the only thing that appears.
         ui.rounded(x, y, w, h, 26.0, theme.bg_solid);
-        ui.border(x, y, w, h, 26.0, login_border());
 
         let (title, subtitle): (&str, String) = if self.providers {
             ("Accounts", "Choose how you want to play".into())
@@ -462,64 +515,45 @@ impl Login {
         let field_h = ((content_h - 116.0) / 3.0 - gap).clamp(42.0, 56.0);
 
         if self.providers {
-            let gap = 12.0;
-            let cw = ((w - 40.0 - gap) * 0.5).max(120.0);
-            let ch = ((content_h - 54.0 - gap) * 0.5).clamp(84.0, 96.0);
-            for (i, (label, note, action, mark)) in [
+            let rows: [(Icon, &str, &str, Action); 3] = [
                 (
+                    Icon::MicrosoftLogo,
                     "Microsoft",
-                    "Xbox and Minecraft",
+                    "Xbox and Minecraft profile",
                     Action::MicrosoftAccount,
-                    "M",
                 ),
-                ("Ely.by", "Alternative auth", Action::ElySignIn, "E"),
                 (
+                    Icon::Globe,
+                    "Ely.by",
+                    "Alternative auth server",
+                    Action::ElySignIn,
+                ),
+                (
+                    Icon::Person,
                     "Offline",
                     "Play without signing in",
                     Action::OfflineAccount,
-                    "O",
                 ),
-                (
-                    "Saved accounts",
-                    "Switch account",
-                    Action::SavedAccounts,
-                    "S",
-                ),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let cx = x + 20.0 + (i % 2) as f32 * (cw + gap);
-                let cy = content_y + (i / 2) as f32 * (ch + gap);
-                ui.rounded(cx, cy, cw, ch, 16.0, login_surface());
-                ui.border(cx, cy, cw, ch, 16.0, login_border());
-                ui.rounded(cx + 14.0, cy + 14.0, 34.0, 34.0, 11.0, login_accent_soft());
-                ui.text(
-                    Face::SemiBold,
-                    15.0,
-                    cx + 23.0,
-                    cy + 21.0,
-                    login_accent(),
-                    mark,
-                );
-                ui.text(
-                    Face::SemiBold,
-                    15.0,
-                    cx + 14.0,
-                    cy + 50.0,
-                    login_text(),
-                    label,
-                );
-                let note = ui.fit_text(Face::Regular, 11.5, note, cw - 28.0);
-                ui.text(
-                    Face::Regular,
-                    11.5,
-                    cx + 14.0,
-                    cy + 68.0,
+            ];
+            let row_h = 64.0;
+            for (i, (icon, label, note, action)) in rows.into_iter().enumerate() {
+                let cy = content_y + i as f32 * (row_h + 10.0);
+                let cx = x + 20.0;
+                let cw = w - 40.0;
+                ui.rounded(cx, cy, cw, row_h, 16.0, login_surface());
+                ui.rounded(cx + 12.0, cy + 12.0, 40.0, 40.0, 12.0, login_accent_soft());
+                ui.icon(icon, cx + 21.0, cy + 21.0, 22.0, login_accent());
+                ui.text(Face::SemiBold, 15.0, cx + 66.0, cy + 12.0, login_text(), label);
+                let note = ui.fit_text(Face::Regular, 12.0, note, (cw - 110.0).max(60.0));
+                ui.text(Face::Regular, 12.0, cx + 66.0, cy + 36.0, login_muted(), &note);
+                ui.icon(
+                    Icon::ArrowRight,
+                    cx + cw - 34.0,
+                    cy + (row_h - 18.0) * 0.5,
+                    18.0,
                     login_muted(),
-                    &note,
                 );
-                targets.push(([cx, cy, cw, ch], action));
+                targets.push(([cx, cy, cw, row_h], action));
             }
             button(
                 ui,
@@ -533,45 +567,44 @@ impl Login {
         }
 
         if self.choosing {
-            let row_h = ((footer_y - content_y - 26.0) / 4.0).clamp(36.0, 56.0);
-            let offline_current = self.profile.is_none();
-            let offline_label = if offline_name.trim().is_empty() {
-                "Offline player"
-            } else {
-                offline_name
-            };
-            self.account_row(
-                ui,
-                targets,
-                [x + 20.0, content_y, w - 40.0, row_h],
-                offline_label,
-                "Offline profile",
-                offline_current,
-                Action::SelectOffline,
-            );
-            for (row, (index, account)) in self
-                .saved_accounts
+            let page_size = 5usize;
+            let total = self.players.len();
+            let row_h = 56.0;
+            if self.players.is_empty() {
+                ui.text(
+                    Face::Regular,
+                    13.0,
+                    x + 20.0,
+                    content_y + 12.0,
+                    login_muted(),
+                    "No accounts yet",
+                );
+            }
+            for (row, player) in self
+                .players
                 .iter()
-                .enumerate()
                 .skip(self.account_offset)
-                .take(3)
+                .take(page_size)
                 .enumerate()
             {
-                let detail = if account.provider == account::Provider::Ely {
-                    "Ely.by"
-                } else {
-                    "Microsoft"
+                let key = player.key();
+                let detail = match player {
+                    starling_account::Player::Account(a) => match a.provider {
+                        account::Provider::Ely => "Ely.by",
+                        account::Provider::Microsoft => "Microsoft account",
+                    },
+                    starling_account::Player::Offline(_) => "Offline profile",
                 };
-                let current = self.profile.as_deref() == Some(account.name.as_str());
-                let cy = content_y + (row + 1) as f32 * (row_h + 6.0);
+                let current = self.selected_key.as_deref() == Some(key.as_str());
+                let cy = content_y + row as f32 * (row_h + 6.0);
                 self.account_row(
                     ui,
                     targets,
                     [x + 20.0, cy, w - 40.0, row_h],
-                    &account.name,
+                    player.name(),
                     detail,
                     current,
-                    Action::SelectAccount(index),
+                    Action::SelectPlayer(super::pages::PlayerKey::new(&key)),
                 );
             }
             let nav = 36.0;

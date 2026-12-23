@@ -134,6 +134,15 @@ pub enum Icon {
     FileText,
     Trash,
     Share,
+    Download,
+    GearWheel,
+    Person,
+    Palette,
+    Home,
+    Refresh,
+    MoreVert,
+    MicrosoftLogo,
+    Globe,
 }
 
 struct Fonts {
@@ -234,8 +243,433 @@ fn seg_dist(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
     ((px - (ax + t * dx)).powi(2) + (py - (ay + t * dy)).powi(2)).sqrt()
 }
 
+/// Material Symbols (Rounded) path data, Apache-2.0 (google/material-design-icons),
+/// vendored per icon; rendered by the SVG flattener below instead of SDF shapes.
+fn svg_path_data(icon: Icon) -> Option<&'static str> {
+    Some(match icon {
+        Icon::Play => "M8 6.82v10.36c0 .79.87 1.27 1.54.84l8.14-5.18c.62-.39.62-1.29 0-1.69L9.54 5.98C8.87 5.55 8 6.03 8 6.82z",
+        Icon::Mods => "M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7s2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z",
+        Icon::Packs => "M12.6 18.06c-.36.28-.87.28-1.23 0l-6.15-4.78c-.36-.28-.86-.28-1.22 0-.51.4-.51 1.17 0 1.57l6.76 5.26c.72.56 1.73.56 2.46 0l6.76-5.26c.51-.4.51-1.17 0-1.57l-.01-.01c-.36-.28-.86-.28-1.22 0l-6.15 4.79zm.63-3.02l6.76-5.26c.51-.4.51-1.18 0-1.58l-6.76-5.26c-.72-.56-1.73-.56-2.46 0L4.01 8.21c-.51.4-.51 1.18 0 1.58l6.76 5.26c.72.56 1.74.56 2.46-.01z",
+        Icon::Shaders => "M6 11H2c-.55 0-1 .45-1 1s.45 1 1 1h4c.55 0 1-.45 1-1s-.45-1-1-1zm2.47-3.94l-.72-.72c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41l.71.71c.39.39 1.02.39 1.41 0 .39-.38.39-1.02.01-1.4zM12 1c-.56 0-1 .45-1 1v4c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1zm5.66 5.35c-.39-.39-1.02-.39-1.41 0l-.71.71c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l.71-.71c.38-.39.38-1.03 0-1.41zM17 12c0 .56.45 1 1 1h4c.55 0 1-.45 1-1s-.45-1-1-1h-4c-.55 0-1 .45-1 1zm-5-3c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3zm3.53 7.94l.71.71c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41l-.71-.71c-.39-.39-1.02-.39-1.41 0-.38.39-.38 1.03 0 1.41zm-9.19.71c.39.39 1.02.39 1.41 0l.71-.71c.39-.39.39-1.02 0-1.41-.39-.39-1.02-.39-1.41 0l-.71.71c-.38.39-.38 1.03 0 1.41zM12 23c.56 0 1-.45 1-1v-4c0-.55-.45-1-1-1s-1 .45-1 1v4c0 .55.45 1 1 1z",
+        Icon::Installed => "M10.59 4.59C10.21 4.21 9.7 4 9.17 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-1.41-1.41z",
+        Icon::Folder => "M20 6h-8l-1.41-1.41C10.21 4.21 9.7 4 9.17 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-1 12H5c-.55 0-1-.45-1-1V9c0-.55.45-1 1-1h14c.55 0 1 .45 1 1v8c0 .55-.45 1-1 1z",
+        Icon::Download => "M16.59,9H15V4c0-0.55-0.45-1-1-1h-4C9.45,3,9,3.45,9,4v5H7.41c-0.89,0-1.34,1.08-0.71,1.71l4.59,4.59 c0.39,0.39,1.02,0.39,1.41,0l4.59-4.59C17.92,10.08,17.48,9,16.59,9z M5,19c0,0.55,0.45,1,1,1h12c0.55,0,1-0.45,1-1s-0.45-1-1-1H6 C5.45,18,5,18.45,5,19z",
+        Icon::GearWheel => "M19.5,12c0-0.23-0.01-0.45-0.03-0.68l1.86-1.41c0.4-0.3,0.51-0.86,0.26-1.3l-1.87-3.23c-0.25-0.44-0.79-0.62-1.25-0.42 l-2.15,0.91c-0.37-0.26-0.76-0.49-1.17-0.68l-0.29-2.31C14.8,2.38,14.37,2,13.87,2h-3.73C9.63,2,9.2,2.38,9.14,2.88L8.85,5.19 c-0.41,0.19-0.8,0.42-1.17,0.68L5.53,4.96c-0.46-0.2-1-0.02-1.25,0.42L2.41,8.62c-0.25,0.44-0.14,0.99,0.26,1.3l1.86,1.41 C4.51,11.55,4.5,11.77,4.5,12s0.01,0.45,0.03,0.68l-1.86,1.41c-0.4,0.3-0.51,0.86-0.26,1.3l1.87,3.23c0.25,0.44,0.79,0.62,1.25,0.42 l2.15-0.91c0.37,0.26,0.76,0.49,1.17,0.68l0.29,2.31C9.2,21.62,9.63,22,10.13,22h3.73c0.5,0,0.93-0.38,0.99-0.88l0.29-2.31 c0.41-0.19,0.8-0.42,1.17-0.68l2.15,0.91c0.46,0.2,1,0.02,1.25-0.42l1.87-3.23c0.25-0.44,0.14-0.99-0.26-1.3l-1.86-1.41 C19.49,12.45,19.5,12.23,19.5,12z M12.04,15.5c-1.93,0-3.5-1.57-3.5-3.5s1.57-3.5,3.5-3.5s3.5,1.57,3.5,3.5S13.97,15.5,12.04,15.5z",
+        Icon::Gear => "M19.5,12c0-0.23-0.01-0.45-0.03-0.68l1.86-1.41c0.4-0.3,0.51-0.86,0.26-1.3l-1.87-3.23c-0.25-0.44-0.79-0.62-1.25-0.42 l-2.15,0.91c-0.37-0.26-0.76-0.49-1.17-0.68l-0.29-2.31C14.8,2.38,14.37,2,13.87,2h-3.73C9.63,2,9.2,2.38,9.14,2.88L8.85,5.19 c-0.41,0.19-0.8,0.42-1.17,0.68L5.53,4.96c-0.46-0.2-1-0.02-1.25,0.42L2.41,8.62c-0.25,0.44-0.14,0.99,0.26,1.3l1.86,1.41 C4.51,11.55,4.5,11.77,4.5,12s0.01,0.45,0.03,0.68l-1.86,1.41c-0.4,0.3-0.51,0.86-0.26,1.3l1.87,3.23c0.25,0.44,0.79,0.62,1.25,0.42 l2.15-0.91c0.37,0.26,0.76,0.49,1.17,0.68l0.29,2.31C9.2,21.62,9.63,22,10.13,22h3.73c0.5,0,0.93-0.38,0.99-0.88l0.29-2.31 c0.41-0.19,0.8-0.42,1.17-0.68l2.15,0.91c0.46,0.2,1,0.02,1.25-0.42l1.87-3.23c0.25-0.44,0.14-0.99-0.26-1.3l-1.86-1.41 C19.49,12.45,19.5,12.23,19.5,12z M12.04,15.5c-1.93,0-3.5-1.57-3.5-3.5s1.57-3.5,3.5-3.5s3.5,1.57,3.5,3.5S13.97,15.5,12.04,15.5z",
+        Icon::Settings => "M3 18c0 .55.45 1 1 1h5v-2H4c-.55 0-1 .45-1 1zM3 6c0 .55.45 1 1 1h9V5H4c-.55 0-1 .45-1 1zm10 14v-1h7c.55 0 1-.45 1-1s-.45-1-1-1h-7v-1c0-.55-.45-1-1-1s-1 .45-1 1v4c0 .55.45 1 1 1s1-.45 1-1zM7 10v1H4c-.55 0-1 .45-1 1s.45 1 1 1h3v1c0 .55.45 1 1 1s1-.45 1-1v-4c0-.55-.45-1-1-1s-1 .45-1 1zm14 2c0-.55-.45-1-1-1h-9v2h9c.55 0 1-.45 1-1zm-5-3c.55 0 1-.45 1-1V7h3c.55 0 1-.45 1-1s-.45-1-1-1h-3V4c0-.55-.45-1-1-1s-1 .45-1 1v4c0 .55.45 1 1 1z",
+        Icon::Person => "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v1c0 .55.45 1 1 1h14c.55 0 1-.45 1-1v-1c0-2.66-5.33-4-8-4z",
+        Icon::Palette => "M12,2C6.49,2,2,6.49,2,12s4.49,10,10,10c1.38,0,2.5-1.12,2.5-2.5c0-0.61-0.23-1.2-0.64-1.67c-0.08-0.1-0.13-0.21-0.13-0.33 c0-0.28,0.22-0.5,0.5-0.5H16c3.31,0,6-2.69,6-6C22,6.04,17.51,2,12,2z M17.5,13c-0.83,0-1.5-0.67-1.5-1.5c0-0.83,0.67-1.5,1.5-1.5 s1.5,0.67,1.5,1.5C19,12.33,18.33,13,17.5,13z M14.5,9C13.67,9,13,8.33,13,7.5C13,6.67,13.67,6,14.5,6S16,6.67,16,7.5 C16,8.33,15.33,9,14.5,9z M5,11.5C5,10.67,5.67,10,6.5,10S8,10.67,8,11.5C8,12.33,7.33,13,6.5,13S5,12.33,5,11.5z M11,7.5 C11,8.33,10.33,9,9.5,9S8,8.33,8,7.5C8,6.67,8.67,6,9.5,6S11,6.67,11,7.5z",
+        Icon::Monitor => "M20,3H4C2.9,3,2,3.9,2,5v11c0,1.1,0.9,2,2,2h3c-0.55,0.55-1,0.87-1,1.59v0C6,20.37,6.63,21,7.41,21h9.17 c0.78,0,1.41-0.63,1.41-1.41v0c0-0.72-0.44-1.03-1-1.59h3c1.1,0,2-0.9,2-2V5C22,3.9,21.1,3,20,3z M20,16H4V5h16V16z",
+        Icon::Home => "M10 19v-5h4v5c0 .55.45 1 1 1h3c.55 0 1-.45 1-1v-7h1.7c.46 0 .68-.57.33-.87L12.67 3.6c-.38-.34-.96-.34-1.34 0l-8.36 7.53c-.34.3-.13.87.33.87H5v7c0 .55.45 1 1 1h3c.55 0 1-.45 1-1z",
+        Icon::Terminal => "M20,4H4C2.89,4,2,4.9,2,6v12c0,1.1,0.89,2,2,2h16c1.1,0,2-0.9,2-2V6C22,4.9,21.11,4,20,4z M20,18H4V8h16V18z M12,16 c0-0.55,0.45-1,1-1h4c0.55,0,1,0.45,1,1c0,0.55-0.45,1-1,1h-4C12.45,17,12,16.55,12,16z M6.79,9.71c0.39-0.39,1.02-0.39,1.41,0 l2.59,2.59c0.39,0.39,0.39,1.02,0,1.41l-2.59,2.59c-0.39,0.39-1.02,0.39-1.41,0c-0.39-0.39-0.39-1.02,0-1.41L8.67,13l-1.88-1.88 C6.4,10.73,6.4,10.1,6.79,9.71z",
+        Icon::Flask => "M20.54,17.73L15,11V5h1c0.55,0,1-0.45,1-1s-0.45-1-1-1H8C7.45,3,7,3.45,7,4s0.45,1,1,1h1v6l-5.54,6.73 C3.14,18.12,3,18.56,3,19c0.01,1.03,0.82,2,2,2H19c1.19,0,2-0.97,2-2C21,18.56,20.86,18.12,20.54,17.73z",
+        Icon::Gamepad => "M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-11 7H8v2c0 .55-.45 1-1 1s-1-.45-1-1v-2H4c-.55 0-1-.45-1-1s.45-1 1-1h2V9c0-.55.45-1 1-1s1 .45 1 1v2h2c.55 0 1 .45 1 1s-.45 1-1 1zm5.5 2c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4-3c-.83 0-1.5-.67-1.5-1.5S18.67 9 19.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z",
+        Icon::ArrowLeft => "M19 11H7.83l4.88-4.88c.39-.39.39-1.03 0-1.42-.39-.39-1.02-.39-1.41 0l-6.59 6.59c-.39.39-.39 1.02 0 1.41l6.59 6.59c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L7.83 13H19c.55 0 1-.45 1-1s-.45-1-1-1z",
+        Icon::ArrowRight => "M9.29 6.71c-.39.39-.39 1.02 0 1.41L13.17 12l-3.88 3.88c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l4.59-4.59c.39-.39.39-1.02 0-1.41L10.7 6.7c-.38-.38-1.02-.38-1.41.01z",
+        Icon::Search => "M15.5 14h-.79l-.28-.27c1.2-1.4 1.82-3.31 1.48-5.34-.47-2.78-2.79-5-5.59-5.34-4.23-.52-7.79 3.04-7.27 7.27.34 2.8 2.56 5.12 5.34 5.59 2.03.34 3.94-.28 5.34-1.48l.27.28v.79l4.25 4.25c.41.41 1.08.41 1.49 0 .41-.41.41-1.08 0-1.49L15.5 14zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+        Icon::Close => "M18.3 5.71c-.39-.39-1.02-.39-1.41 0L12 10.59 7.11 5.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L10.59 12 5.7 16.89c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L12 13.41l4.89 4.89c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L13.41 12l4.89-4.89c.38-.38.38-1.02 0-1.4z",
+        Icon::Plus => "M18 13h-5v5c0 .55-.45 1-1 1s-1-.45-1-1v-5H6c-.55 0-1-.45-1-1s.45-1 1-1h5V6c0-.55.45-1 1-1s1 .45 1 1v5h5c.55 0 1 .45 1 1s-.45 1-1 1z",
+        Icon::Trash => "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v10zM18 4h-2.5l-.71-.71c-.18-.18-.44-.29-.7-.29H9.91c-.26 0-.52.11-.7.29L8.5 4H6c-.55 0-1 .45-1 1s.45 1 1 1h12c.55 0 1-.45 1-1s-.45-1-1-1z",
+        Icon::MicrosoftGrid => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 4c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm0 14c-2.03 0-4.43-.82-6.14-2.88C7.55 15.8 9.68 15 12 15s4.45.8 6.14 2.12C16.43 19.18 14.03 20 12 20z",
+        Icon::Refresh => "M12 6v1.79c0 .45.54.67.85.35l2.79-2.79c.2-.2.2-.51 0-.71l-2.79-2.79c-.31-.31-.85-.09-.85.36V4c-4.42 0-8 3.58-8 8 0 1.04.2 2.04.57 2.95.27.67 1.13.85 1.64.34.27-.27.38-.68.23-1.04C6.15 13.56 6 12.79 6 12c0-3.31 2.69-6 6-6zm5.79 2.71c-.27.27-.38.69-.23 1.04.28.7.44 1.46.44 2.25 0 3.31-2.69 6-6 6v-1.79c0-.45-.54-.67-.85-.35l-2.79 2.79c-.2.2-.2.51 0 .71l2.79 2.79c.31.31.85.09.85-.35V20c4.42 0 8-3.58 8-8 0-1.04-.2-2.04-.57-2.95-.27-.67-1.13-.85-1.64-.34z",
+        Icon::MoreVert => "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+        Icon::MicrosoftLogo => "M0 0v11.408h11.408V0zm12.594 0v11.408H24V0zM0 12.594V24h11.408V12.594zm12.594 0V24H24V12.594z",
+        Icon::Globe => "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95c-.32-1.25-.78-2.45-1.38-3.56 1.84.63 3.37 1.91 4.33 3.56zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56-1.84-.63-3.37-1.9-4.33-3.56zm2.95-8H5.08c.96-1.66 2.49-2.93 4.33-3.56C8.81 5.55 8.35 6.75 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95c-.96 1.65-2.49 2.93-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z",
+        _ => return None,
+    })
+}
+
+
+
+/// Flattened SVG subpaths (24x24 viewBox), cached per icon.
+type SvgSubpaths = std::rc::Rc<Vec<Vec<(f32, f32)>>>;
+thread_local! {
+    static SVG_CACHE: std::cell::RefCell<std::collections::HashMap<Icon, SvgSubpaths>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn svg_subpaths(icon: Icon) -> Option<SvgSubpaths> {
+    let data = svg_path_data(icon)?;
+    SVG_CACHE.with(|cache| {
+        if let Some(found) = cache.borrow().get(&icon) {
+            return Some(found.clone());
+        }
+        let parsed = std::rc::Rc::new(parse_svg_path(data));
+        cache.borrow_mut().insert(icon, parsed.clone());
+        Some(parsed)
+    })
+}
+
+fn point_in_subpaths(subs: &[Vec<(f32, f32)>], x: f32, y: f32) -> bool {
+    // Winding number over every flattened edge (SVG's nonzero fill rule).
+    let mut winding: i32 = 0;
+    for sub in subs {
+        for i in 0..sub.len() {
+            let (x1, y1) = sub[i];
+            let (x2, y2) = sub[(i + 1) % sub.len()];
+            let left = (x2 - x1) * (y - y1) - (x - x1) * (y2 - y1);
+            if y1 <= y {
+                if y2 > y && left > 0.0 {
+                    winding += 1;
+                }
+            } else if y2 <= y && left < 0.0 {
+                winding -= 1;
+            }
+        }
+    }
+    winding != 0
+}
+
+fn cubic_at(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    (
+        u * u * u * p0.0 + 3.0 * u * u * t * p1.0 + 3.0 * u * t * t * p2.0 + t * t * t * p3.0,
+        u * u * u * p0.1 + 3.0 * u * u * t * p1.1 + 3.0 * u * t * t * p2.1 + t * t * t * p3.1,
+    )
+}
+
+fn quad_at(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    (
+        u * u * p0.0 + 2.0 * u * t * p1.0 + t * t * p2.0,
+        u * u * p0.1 + 2.0 * u * t * p1.1 + t * t * p2.1,
+    )
+}
+
+/// SVG arc flattened through the endpoint-to-centre conversion (spec F.6.5).
+fn arc_points(
+    from: (f32, f32),
+    rx_in: f32,
+    ry_in: f32,
+    rotation: f32,
+    large_arc: bool,
+    sweep: bool,
+    to: (f32, f32),
+) -> Vec<(f32, f32)> {
+    let (mut rx, mut ry) = (rx_in.abs().max(0.001), ry_in.abs().max(0.001));
+    let phi = rotation.to_radians();
+    let (sin_phi, cos_phi) = phi.sin_cos();
+    let dx = (from.0 - to.0) * 0.5;
+    let dy = (from.1 - to.1) * 0.5;
+    let x1p = cos_phi * dx + sin_phi * dy;
+    let y1p = -sin_phi * dx + cos_phi * dy;
+    let lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if lambda > 1.0 {
+        let scale = lambda.sqrt();
+        rx *= scale;
+        ry *= scale;
+    }
+    let num = (rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p).max(0.0);
+    let den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+    let mut factor = if den > 0.0 { (num / den).sqrt() } else { 0.0 };
+    if large_arc == sweep {
+        factor = -factor;
+    }
+    let cxp = factor * rx * y1p / ry;
+    let cyp = -factor * ry * x1p / rx;
+    let cx = cos_phi * cxp - sin_phi * cyp + (from.0 + to.0) * 0.5;
+    let cy = sin_phi * cxp + cos_phi * cyp + (from.1 + to.1) * 0.5;
+    // Ellipse parameter angle of a point: atan2(sin, cos) in the rotated frame.
+    let theta_of = |px: f32, py: f32| {
+        let dx = (px - cx) / rx;
+        let dy = (py - cy) / ry;
+        (dx * cos_phi + dy * sin_phi).atan2(-dx * sin_phi + dy * cos_phi)
+    };
+    let theta1 = theta_of(from.0, from.1);
+    let theta2 = theta_of(to.0, to.1);
+    let mut dtheta = theta2 - theta1;
+    if !sweep && dtheta > 0.0 {
+        dtheta -= std::f32::consts::TAU;
+    } else if sweep && dtheta < 0.0 {
+        dtheta += std::f32::consts::TAU;
+    }
+    let steps = ((dtheta.abs() / std::f32::consts::FRAC_PI_8).ceil() as usize).clamp(4, 48);
+    (0..=steps)
+        .map(|i| {
+            let t = theta1 + dtheta * i as f32 / steps as f32;
+            let (s, c) = t.sin_cos();
+            (
+                cx + rx * c * cos_phi - ry * s * sin_phi,
+                cy + rx * c * sin_phi + ry * s * cos_phi,
+            )
+        })
+        .collect()
+}
+
+fn parse_svg_path(data: &str) -> Vec<Vec<(f32, f32)>> {
+    let bytes = data.as_bytes();
+    let mut idx = 0usize;
+    fn skip_sep(bytes: &[u8], idx: &mut usize) {
+        while *idx < bytes.len() && matches!(bytes[*idx], b' ' | b',' | b'\t' | b'\n' | b'\r') {
+            *idx += 1;
+        }
+    }
+    fn number(bytes: &[u8], idx: &mut usize) -> f32 {
+        // SVG number grammar: sign starts a new number, one optional fraction, exponent.
+        skip_sep(bytes, idx);
+        let start = *idx;
+        if *idx < bytes.len() && matches!(bytes[*idx], b'-' | b'+') {
+            *idx += 1;
+        }
+        while *idx < bytes.len() && bytes[*idx].is_ascii_digit() {
+            *idx += 1;
+        }
+        if *idx < bytes.len() && bytes[*idx] == b'.' {
+            *idx += 1;
+            while *idx < bytes.len() && bytes[*idx].is_ascii_digit() {
+                *idx += 1;
+            }
+        }
+        if *idx < bytes.len() && matches!(bytes[*idx], b'e' | b'E') {
+            let save = *idx;
+            *idx += 1;
+            if *idx < bytes.len() && matches!(bytes[*idx], b'-' | b'+') {
+                *idx += 1;
+            }
+            if *idx < bytes.len() && bytes[*idx].is_ascii_digit() {
+                while *idx < bytes.len() && bytes[*idx].is_ascii_digit() {
+                    *idx += 1;
+                }
+            } else {
+                *idx = save;
+            }
+        }
+        std::str::from_utf8(&bytes[start..*idx])
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0.0)
+    }
+    let mut subs: Vec<Vec<(f32, f32)>> = Vec::new();
+    let mut cur = (0.0f32, 0.0f32);
+    let mut start = (0.0f32, 0.0f32);
+    let mut prev_cubic: Option<(f32, f32)> = None;
+    let mut prev_quad: Option<(f32, f32)> = None;
+    let mut cmd = b'M';
+    let mut first_move = true;
+    while idx < bytes.len() {
+        skip_sep(bytes, &mut idx);
+        if idx >= bytes.len() {
+            break;
+        }
+        if bytes[idx].is_ascii_alphabetic() {
+            cmd = bytes[idx];
+            idx += 1;
+            if cmd == b'M' || cmd == b'm' {
+                first_move = true;
+            }
+        }
+        let rel = cmd.is_ascii_lowercase();
+        let at = |v: (f32, f32), base: (f32, f32)| {
+            if rel {
+                (base.0 + v.0, base.1 + v.1)
+            } else {
+                v
+            }
+        };
+        match cmd.to_ascii_uppercase() {
+            b'M' => {
+                let p = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                if first_move {
+                    subs.push(vec![p]);
+                    start = p;
+                    first_move = false;
+                } else if let Some(last) = subs.last_mut() {
+                    last.push(p);
+                } else {
+                    subs.push(vec![p]);
+                    start = p;
+                }
+                cur = p;
+                prev_cubic = None;
+                prev_quad = None;
+                cmd = if rel { b'l' } else { b'L' };
+            }
+            b'L' => {
+                let p = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                if let Some(last) = subs.last_mut() {
+                    last.push(p);
+                }
+                cur = p;
+                prev_cubic = None;
+                prev_quad = None;
+            }
+            b'H' => {
+                let x = number(bytes, &mut idx);
+                cur.0 = if rel { cur.0 + x } else { x };
+                if let Some(last) = subs.last_mut() {
+                    last.push(cur);
+                }
+                prev_cubic = None;
+                prev_quad = None;
+            }
+            b'V' => {
+                let y = number(bytes, &mut idx);
+                cur.1 = if rel { cur.1 + y } else { y };
+                if let Some(last) = subs.last_mut() {
+                    last.push(cur);
+                }
+                prev_cubic = None;
+                prev_quad = None;
+            }
+            b'C' => {
+                let p1 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p2 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p3 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                if let Some(last) = subs.last_mut() {
+                    for i in 1..=16 {
+                        last.push(cubic_at(cur, p1, p2, p3, i as f32 / 16.0));
+                    }
+                }
+                prev_cubic = Some(p2);
+                prev_quad = None;
+                cur = p3;
+            }
+            b'S' => {
+                let p2 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p3 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p1 = prev_cubic
+                    .map(|p| (2.0 * cur.0 - p.0, 2.0 * cur.1 - p.1))
+                    .unwrap_or(cur);
+                if let Some(last) = subs.last_mut() {
+                    for i in 1..=16 {
+                        last.push(cubic_at(cur, p1, p2, p3, i as f32 / 16.0));
+                    }
+                }
+                prev_cubic = Some(p2);
+                prev_quad = None;
+                cur = p3;
+            }
+            b'Q' => {
+                let p1 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p2 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                if let Some(last) = subs.last_mut() {
+                    for i in 1..=12 {
+                        last.push(quad_at(cur, p1, p2, i as f32 / 12.0));
+                    }
+                }
+                prev_quad = Some(p1);
+                prev_cubic = None;
+                cur = p2;
+            }
+            b'T' => {
+                let p2 = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let p1 = prev_quad
+                    .map(|p| (2.0 * cur.0 - p.0, 2.0 * cur.1 - p.1))
+                    .unwrap_or(cur);
+                if let Some(last) = subs.last_mut() {
+                    for i in 1..=12 {
+                        last.push(quad_at(cur, p1, p2, i as f32 / 12.0));
+                    }
+                }
+                prev_quad = Some(p1);
+                prev_cubic = None;
+                cur = p2;
+            }
+            b'A' => {
+                let rx = number(bytes, &mut idx);
+                let ry = number(bytes, &mut idx);
+                let rot = number(bytes, &mut idx);
+                let large = number(bytes, &mut idx) != 0.0;
+                let sweep = number(bytes, &mut idx) != 0.0;
+                let p = at((number(bytes, &mut idx), number(bytes, &mut idx)), cur);
+                let pts = arc_points(cur, rx, ry, rot, large, sweep, p);
+                if let Some(last) = subs.last_mut() {
+                    last.extend(pts.into_iter().skip(1));
+                }
+                prev_cubic = None;
+                prev_quad = None;
+                cur = p;
+            }
+            b'Z' => {
+                cur = start;
+                prev_cubic = None;
+                prev_quad = None;
+            }
+            _ => {
+                idx += 1;
+            }
+        }
+    }
+    subs
+}
+
 fn icon_hit(icon: Icon, u: f32, v: f32) -> bool {
+    if let Some(subs) = svg_subpaths(icon) {
+        return point_in_subpaths(&subs, u * 24.0, v * 24.0);
+    }
+    icon_hit_sdf(icon, u, v)
+}
+
+fn icon_hit_sdf(icon: Icon, u: f32, v: f32) -> bool {
     match icon {
+        Icon::Download => {
+            let shaft = (0.44..=0.56).contains(&u) && (0.10..=0.56).contains(&v);
+            let head = (0.50..=0.84).contains(&v) && (u - 0.50).abs() <= (0.84 - v) * 0.62;
+            let tray = (0.17..=0.83).contains(&u) && (0.80..=0.90).contains(&v);
+            shaft || head || tray
+        }
+        Icon::GearWheel => {
+            let (dx, dy) = (u - 0.50, v - 0.50);
+            let d = (dx * dx + dy * dy).sqrt();
+            let mut teeth = false;
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let (s, c) = a.sin_cos();
+                let (rx, ry) = (dx * c - dy * s, dx * s + dy * c);
+                if rx.abs() <= 0.085 && (0.24..=0.42).contains(&ry) {
+                    teeth = true;
+                }
+            }
+            (d <= 0.27 || teeth) && d > 0.115
+        }
+        Icon::Person => {
+            let head = ((u - 0.50).powi(2) + (v - 0.34).powi(2)).sqrt() <= 0.17;
+            let shoulders = ((u - 0.50) / 0.27).powi(2) + ((v - 0.74) / 0.20).powi(2) <= 1.0
+                && v >= 0.58;
+            head || shoulders
+        }
+        Icon::Palette => {
+            let d = ((u - 0.50).powi(2) + (v - 0.50).powi(2)).sqrt();
+            let hole = |cx: f32, cy: f32, r: f32| ((u - cx).powi(2) + (v - cy).powi(2)).sqrt() <= r;
+            d <= 0.34
+                && !hole(0.42, 0.62, 0.07)
+                && !hole(0.36, 0.36, 0.05)
+                && !hole(0.56, 0.30, 0.05)
+                && !hole(0.66, 0.50, 0.05)
+        }
+        Icon::Home => {
+            let roof = (0.12..=0.48).contains(&v) && (u - 0.50).abs() <= (v - 0.12) * 0.94;
+            let body = (0.24..=0.76).contains(&u) && (0.44..=0.88).contains(&v);
+            let door = (0.42..=0.58).contains(&u) && (0.64..=0.88).contains(&v);
+            (roof || body) && !door
+        }
+        Icon::Refresh => {
+            // Circular arrows fallback: a ring band with a gap at the top and an arrowhead.
+            let (dx, dy) = (u - 0.50, v - 0.50);
+            let d = (dx * dx + dy * dy).sqrt();
+            let band = (0.26..=0.36).contains(&d) && dy < 0.16;
+            let head = (0.52..=0.78).contains(&v) && (u - 0.50).abs() <= (v - 0.52) * 0.8;
+            band || head
+        }
+        Icon::MoreVert => {
+            let dot = |cy: f32| ((u - 0.50).powi(2) + (v - cy).powi(2)).sqrt() <= 0.11;
+            dot(0.24) || dot(0.50) || dot(0.76)
+        }
+        Icon::MicrosoftLogo => {
+            let quad = |cx: f32, cy: f32| {
+                (cx - 0.20..=cx + 0.20).contains(&u) && (cy - 0.20..=cy + 0.20).contains(&v)
+            };
+            quad(0.29, 0.29) || quad(0.71, 0.29) || quad(0.29, 0.71) || quad(0.71, 0.71)
+        }
+        Icon::Globe => {
+            let (dx, dy) = (u - 0.50, v - 0.50);
+            let d = (dx * dx + dy * dy).sqrt();
+            let ring = (0.30..=0.36).contains(&d);
+            let meridian = ((dx / 0.16).powi(2) + (dy / 0.34).powi(2)) <= 1.0
+                && ((dx / 0.09).powi(2) + (dy / 0.34).powi(2)) <= 1.0;
+            let equator = dy.abs() <= 0.035 && d <= 0.34;
+            ring || meridian || equator
+        }
         Icon::HorizonLogo => {
             let left_bar = seg_dist(u, v, 0.22, 0.16, 0.22, 0.84) <= 0.095;
             let right_bar = seg_dist(u, v, 0.78, 0.16, 0.78, 0.84) <= 0.095;
@@ -765,6 +1199,10 @@ pub struct Ui<'a> {
     pub cursor: (f32, f32),
     /// Physical pixels per dp.
     pub density: f32,
+    /// Safe-area origin in dp: drawing starts here, so nothing lands under the camera
+    /// cutout or the system bars. 0 until [`Ui::avoid_cutout`] runs.
+    pub ox: f32,
+    pub oy: f32,
     scale: f32,
     clip: Option<[f32; 4]>,
 }
@@ -780,10 +1218,30 @@ impl<'a> Ui<'a> {
             h: ph / density,
             cursor: (cursor.0 * scale / density, cursor.1 * scale / density),
             density,
+            ox: 0.0,
+            oy: 0.0,
             scale,
             clip: None,
             batch,
         }
+    }
+    /// Keep this frame's drawing inside the safe area (physical px insets: left, top, right,
+    /// bottom, as `android::safe_insets` reports them): shift the origin by the left/top
+    /// insets and shrink `w`/`h` by all four, so layout in local dp never reaches under the
+    /// camera cutout. Hit tests in the same local dp space subtract `ox`/`oy` from the raw
+    /// pointer position divided by `density`.
+    pub fn avoid_cutout(&mut self, insets_px: [u32; 4]) {
+        let d = self.density.max(0.001);
+        let l = insets_px[0] as f32 / d;
+        let t = insets_px[1] as f32 / d;
+        let r = insets_px[2] as f32 / d;
+        let b = insets_px[3] as f32 / d;
+        self.ox += l;
+        self.oy += t;
+        self.w = (self.w - l - r).max(80.0);
+        self.h = (self.h - t - b).max(80.0);
+        self.cursor.0 -= l;
+        self.cursor.1 -= t;
     }
     /// Native phone DPI-adaptive launcher density; game HUD scale is untouched.
     pub fn mobile(atlas: &'a HudAtlas, batch: &'a mut HudBatch, cursor: (f32, f32)) -> Self {
@@ -892,10 +1350,10 @@ impl<'a> Ui<'a> {
         let [x, y, w, h] = rect;
         if let Some([cx0, cy0, cx1, cy1]) = self.clip {
             let d = self.density.max(0.001);
-            let x0 = x.max(cx0 / d);
-            let y0 = y.max(cy0 / d);
-            let x1 = (x + w).min(cx1 / d);
-            let y1 = (y + h).min(cy1 / d);
+            let x0 = x.max(cx0 / d - self.ox);
+            let y0 = y.max(cy0 / d - self.oy);
+            let x1 = (x + w).min(cx1 / d - self.ox);
+            let y1 = (y + h).min(cy1 / d - self.oy);
             (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
         } else {
             (w > 0.0 && h > 0.0).then_some(rect)
@@ -904,10 +1362,10 @@ impl<'a> Ui<'a> {
 
     // ---- geometry, snapped to physical pixels ----
     fn px_x(&self, v: f32) -> f32 {
-        (v * self.density).round()
+        ((v + self.ox) * self.density).round()
     }
     fn px_y(&self, v: f32) -> f32 {
-        (v * self.density).round()
+        ((v + self.oy) * self.density).round()
     }
     fn raw_fill(&mut self, mut x0: f32, mut y0: f32, mut x1: f32, mut y1: f32, color: u32) {
         if let Some([cx0, cy0, cx1, cy1]) = self.clip {
@@ -1089,7 +1547,8 @@ impl<'a> Ui<'a> {
             self.rounded(tx, ty, thumb_d, thumb_d, 11.0, theme.on_accent);
             self.icon(Icon::Check, tx + 4.0, ty + 4.0, 14.0, theme.accent);
         } else {
-            self.rounded(x, y, track_w, track_h, 14.0, theme.surface_dim);
+            // Off: a track that still reads on a tonal card (surface_dim on surface_dim vanished).
+            self.rounded(x, y, track_w, track_h, 14.0, theme.surface_bright);
             self.stroke_rounded(x, y, track_w, track_h, 14.0, 1.6, theme.border_strong);
             let thumb_d = 16.0;
             let tx = x + 6.0;
@@ -2106,11 +2565,12 @@ pub enum ThemePreset {
     SolarGold,
     SakuraRose,
     DaylightFrost,
+    MaterialYou,
     Custom,
 }
 
 impl ThemePreset {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::ObsidianViolet,
         Self::CyberCyan,
         Self::EmeraldForest,
@@ -2118,6 +2578,7 @@ impl ThemePreset {
         Self::SolarGold,
         Self::SakuraRose,
         Self::DaylightFrost,
+        Self::MaterialYou,
         Self::Custom,
     ];
 
@@ -2130,6 +2591,7 @@ impl ThemePreset {
             Self::SolarGold => "Solar Gold",
             Self::SakuraRose => "Sakura Rose",
             Self::DaylightFrost => "Daylight Frost",
+            Self::MaterialYou => "Material You",
             Self::Custom => "Custom Theme",
         }
     }
@@ -2143,6 +2605,7 @@ impl ThemePreset {
             Self::SolarGold => "Dark bronze with radiant amber",
             Self::SakuraRose => "Twilight plum with blossom pink",
             Self::DaylightFrost => "High-contrast Material 3 light",
+            Self::MaterialYou => "Follows your wallpaper (Android 12+)",
             Self::Custom => "Personalized colors & gradients",
         }
     }
@@ -2171,6 +2634,13 @@ impl ThemePreset {
             Self::DaylightFrost => (
                 0xF3F1FA, 0xFFFFFF, 0x6750A4, 0xEDE8FA, 0xF5F2FC, 0xE4DDF8, true,
             ),
+            Self::MaterialYou => match material_you_colors() {
+                // background, surface, accent, gradient start/mid/end, light
+                Some(c) => (c[0], c[1], c[2], c[3], c[4], c[5], c[6] == 1),
+                None => (
+                    0x13111C, 0x1D192B, 0x9A7BFF, 0x161129, 0x1E1638, 0x0E0C16, false,
+                ),
+            },
         }
     }
 }
@@ -2276,6 +2746,19 @@ pub const THEME_BG_SWATCHES_LIGHT: [(u32, &str, &str); 6] = [
     (0xF4F5F7, "#F4F5F7", "Pure Alabaster"),
 ];
 
+/// Material You's dynamic colours (background, surface, accent, gradient start/mid/end,
+/// light), set by the launcher from Android's system palette; None falls back to the
+/// default dark theme.
+static MATERIAL_YOU: std::sync::Mutex<Option<[u32; 7]>> = std::sync::Mutex::new(None);
+
+pub fn set_material_you(colors: Option<[u32; 7]>) {
+    *MATERIAL_YOU.lock().unwrap_or_else(|e| e.into_inner()) = colors;
+}
+
+fn material_you_colors() -> Option<[u32; 7]> {
+    *MATERIAL_YOU.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct LauncherThemeConfig {
@@ -2296,16 +2779,17 @@ pub struct LauncherThemeConfig {
 impl Default for LauncherThemeConfig {
     fn default() -> Self {
         Self {
-            preset: ThemePreset::ObsidianViolet,
+            // One theme, lilac: the theme page is gone, so this is the look.
+            preset: ThemePreset::Custom,
             appearance: ThemeAppearance::Dark,
             background_mode: BackgroundMode::Solid,
-            custom_bg_hex: "#13111C".into(),
-            custom_surface_hex: "#1D192B".into(),
-            custom_accent_hex: "#9A7BFF".into(),
+            custom_bg_hex: "#171121".into(),
+            custom_surface_hex: "#241A33".into(),
+            custom_accent_hex: "#C9A7FF".into(),
             gradient_direction: GradientDirection::DiagonalDown,
-            gradient_start_hex: "#1A1333".into(),
-            gradient_mid_hex: "#131A2E".into(),
-            gradient_end_hex: "#0D0B14".into(),
+            gradient_start_hex: "#201532".into(),
+            gradient_mid_hex: "#2B1D40".into(),
+            gradient_end_hex: "#130E1B".into(),
             gradient_mid_pos: 0.50,
             use_three_stops: true,
         }

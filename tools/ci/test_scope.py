@@ -30,7 +30,7 @@ HORIZON_CLIENT = [
     "crates/horizon-guest-stack/src/guest_stack_constants.rs", "crates/horizon-mod-wasm/tests/fixture/src",
     "docs/api/launch-reference.md", "docs/horizon-ctl-commands.md", "docs/modding/examples/src/worldgen.rs",
     "docs/parity/random-chance-seeded.jsonl", "packaging/android/bedrock-controls.json",
-    "packaging/android/build-server.txt", "packaging/executable_link.rs", "packaging/windows/exe.rs",
+    "packaging/android/build-server.txt", "packaging/executable_link.rs", "packaging/exe.rs",
     "research-lock.json", "tests/fixture_support/item_resource_properties.rs", "tests/fixtures",
 ]
 # The generator scans these to write the mod API, the points and the host boundary: its own sources, the vocabulary, the
@@ -60,7 +60,6 @@ READERS = {
     ],
     # The build scripts hand the repository root to the generator.
     "horizon-engine-slots": MOD_API_GEN,
-    "horizon-game": ["packaging/windows/exe.rs"],
     # The shared guest-stack tests read the sources that use its constants, and the jobs they wait on.
     "horizon-guest-stack": ["crates/horizon-client/src", "crates/horizon-threads/src"],
     "horizon-mod-api": MOD_API_GEN,
@@ -77,22 +76,17 @@ READERS = {
         *MOD_API_GEN, "crates/horizon-guest-stack/src/guest_stack_constants.rs", "crates/horizon-mod-wasm/src/prepared.rs",
         "crates/horizon-mod-wasm/tests/fixture/src", "crates/horizon-mod-wasm/tests/support",
     ],
-    "horizon-official": ["packaging/windows/exe.rs"],
     "horizon-perf": ["crates/horizon-perf-format/tests/fixtures", "tests/fixtures/pacing_slow_frames.hzperf"],
     "horizon-port-pack": ["docs/modpacks/atm10-mods.csv"],
     "horizon-prepare": [
         "crates/horizon-client/src/game/runtime/launch_api.rs", "mods/horizon/src/test/java", "research-lock.json",
     ],
     "horizon-release-sign": ["tools/ci/sign_native_build.sh", "tools/ci/sign_release.sh"],
-    "horizon-server": [
-        "crates/horizon-theme/fonts", "crates/horizon-theme/icons", "docs/api/server-reference.md",
-        "packaging/executable_link.rs",
-    ],
     "horizon-shader-api": ["docs/api/shaders-reference.md", "docs/api/shaders-reference-0.2.md"],
     "horizon-world": ["crates/horizon-core", "Cargo.lock"],
     # Starling's own crates: the account tests read the research lock, the catalog its launcher's sources.
     "starling-account": ["research-lock.json"],
-    "starling-catalog": ["launcher/src"],
+    "starling-catalog": ["crates/starling-catalog/src/launcher-modules"],
     # Commands (tokens, icons, package), not tests: listed so the scan finds nothing unexplained.
     "xtask": [
         "crates/horizon-client/src", "crates/horizon-mod-vocab/src/hooks", "crates/horizon-perf/web",

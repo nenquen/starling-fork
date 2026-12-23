@@ -84,6 +84,50 @@ fn my3_muted() -> u32 {
     crate::ha_launcher::client::ui_theme::active_theme().text_muted
 }
 
+/// The camera cutout's insets in physical px (left, top, right, bottom), as StarlingActivity
+/// reports them. The game shrinks its window out of the cutout or pads its touch controls by
+/// these; the launcher pads its whole frame by them instead, so no button is drawn (or hit)
+/// under the front camera or the status bar.
+fn safe_insets_px() -> [u32; 4] {
+    #[cfg(target_os = "android")]
+    {
+        crate::android::safe_insets()
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        [0; 4]
+    }
+}
+
+fn safe_insets_dp(density: f32) -> [f32; 4] {
+    let d = density.max(0.001);
+    safe_insets_px().map(|px| px as f32 / d)
+}
+
+/// Every profile id that exists: 0 (the game folder itself), the selected one, and each
+/// `profiles/profile-N` folder (the chooser's rule, for the home grid's cards).
+fn launcher_profiles(home: &std::path::Path, current: u32) -> Vec<u32> {
+    let mut ids = vec![0, current];
+    if let Ok(entries) = std::fs::read_dir(home.join("profiles")) {
+        for entry in entries.flatten() {
+            if !entry.path().is_dir() {
+                continue;
+            }
+            if let Some(id) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix("profile-"))
+                .and_then(|n| n.parse::<u32>().ok())
+            {
+                ids.push(id);
+            }
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 /// Smooth 60fps UI animation state across navigation, pages, accordions, theme previews, progress bars, and modals.
 /// Automatically respects `motion::reduced_motion()` on low-end Android hardware.
 pub(crate) struct AnimState {
@@ -121,7 +165,7 @@ impl Default for AnimState {
             shimmer_phase: 0.0,
             section_expand: [0.0; 3],
             theme_pulse: 1.0,
-            intro_start: Some(std::time::Instant::now()),
+            intro_start: None,
             intro_elapsed: 0.0,
             intro_done: false,
         }
@@ -147,87 +191,49 @@ impl AnimState {
         self.last_tick = now;
         self.target_nav_y = target_nav_y;
 
-        if crate::ha_launcher::client::ui_theme::motion::reduced_motion() {
-            self.intro_done = true;
-            self.last_page = page;
-            self.last_category = category;
-            self.last_has_modal = has_modal;
-            self.nav_pill_y = target_nav_y;
-            self.page_fade = 1.0;
-            self.page_slide = 0.0;
-            self.modal_anim = if has_modal { 1.0 } else { 0.0 };
-            self.theme_pulse = 1.0;
-            for i in 0..3 {
-                self.section_expand[i] = if sections[i] { 1.0 } else { 0.0 };
-            }
-            return;
-        }
-
-        let page_changed =
-            page != self.last_page || (page == Page::Settings && category != self.last_category);
-        let modal_changed = has_modal != self.last_has_modal;
+        // Animations are off: every state snaps to its target, so nothing keeps the
+        // redraw loop (and the GPU) busy between interactions.
+        self.intro_done = true;
+        self.last_page = page;
+        self.last_category = category;
         self.last_has_modal = has_modal;
-
-        if page_changed {
-            self.last_page = page;
-            self.last_category = category;
-            self.page_fade = 0.0;
-            self.page_slide = 18.0;
-        }
-        if modal_changed && has_modal {
-            self.modal_anim = 0.0;
-        }
-
-        // Clamp first transition frame dt to 16ms so an idle gap before a tap never
-        // consumes most of the entrance animation before the first frame renders.
-        let dt = if page_changed || modal_changed {
-            raw_dt.min(0.016)
-        } else {
-            raw_dt
-        };
-
-        let speed = (dt * 14.0).min(1.0);
-        self.nav_pill_y += (target_nav_y - self.nav_pill_y) * (dt * 18.0).min(1.0);
-        self.page_fade = (self.page_fade + dt * 7.5).min(1.0);
-        self.page_slide *= (1.0 - speed).max(0.0);
-        let modal_target = if has_modal { 1.0 } else { 0.0 };
-        self.modal_anim += (modal_target - self.modal_anim) * (dt * 14.0).min(1.0);
-        self.theme_pulse = (self.theme_pulse + dt * 6.5).min(1.0);
+        self.nav_pill_y = target_nav_y;
+        self.page_fade = 1.0;
+        self.page_slide = 0.0;
+        self.modal_anim = if has_modal { 1.0 } else { 0.0 };
+        self.theme_pulse = 1.0;
+        self.shimmer_phase = 0.0;
+        let _ = raw_dt;
         for i in 0..3 {
-            let target = if sections[i] { 1.0 } else { 0.0 };
-            self.section_expand[i] += (target - self.section_expand[i]) * (dt * 14.0).min(1.0);
-        }
-        self.shimmer_phase = (self.shimmer_phase + dt * 0.95) % 1.0;
-    }
-
-    pub fn trigger_page_transition(&mut self) {
-        if !crate::ha_launcher::client::ui_theme::motion::reduced_motion() {
-            self.last_tick = std::time::Instant::now();
-            self.page_fade = 0.0;
-            self.page_slide = 18.0;
+            self.section_expand[i] = if sections[i] { 1.0 } else { 0.0 };
         }
     }
 
-    pub fn trigger_theme_pulse(&mut self) {
-        if !crate::ha_launcher::client::ui_theme::motion::reduced_motion() {
-            self.last_tick = std::time::Instant::now();
-            self.theme_pulse = 0.0;
-        }
-    }
+    pub fn trigger_page_transition(&mut self) {}
+
+    pub fn trigger_theme_pulse(&mut self) {}
 
     pub fn is_active(&self) -> bool {
-        if !self.intro_done {
-            return true;
-        }
-        if crate::ha_launcher::client::ui_theme::motion::reduced_motion() {
-            return false;
-        }
-        self.page_fade < 0.99
-            || self.page_slide.abs() > 0.35
-            || (self.nav_pill_y - self.target_nav_y).abs() > 0.5
-            || (self.modal_anim > 0.01 && self.modal_anim < 0.99)
-            || self.theme_pulse < 0.99
-            || self.section_expand.iter().any(|v| *v > 0.01 && *v < 0.99)
+        false
+    }
+}
+
+/// An account key (a profile UUID, `ely<uuid>` or `offline:<name>`) in fixed storage, so
+/// `Action` stays `Copy` on the hot touch path.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct PlayerKey {
+    bytes: [u8; 40],
+    len: u8,
+}
+impl PlayerKey {
+    pub(super) fn new(key: &str) -> Self {
+        let mut bytes = [0u8; 40];
+        let len = key.len().min(bytes.len());
+        bytes[..len].copy_from_slice(&key.as_bytes()[..len]);
+        Self { bytes, len: len as u8 }
+    }
+    pub(super) fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or("")
     }
 }
 
@@ -236,6 +242,7 @@ pub(super) enum Action {
     Page(Page),
     SettingsCat(SettingsCategory),
     Play,
+    SelectAndPlay(u32),
     ChooseSetupDestination(bool),
     PauseInstall,
     CancelInstall,
@@ -275,19 +282,14 @@ pub(super) enum Action {
     SubmitEly,
     SavedAccounts,
     SavedPage(bool),
-    SelectAccount(usize),
+    SelectPlayer(PlayerKey),
+    DeletePlayer(PlayerKey),
+    RefreshPlayer(PlayerKey),
+    CopyPlayerUuid(PlayerKey),
+    AccountMenu(PlayerKey),
+    ConfirmDeletePlayer(PlayerKey),
+    CloseAccountMenu,
     SelectOffline,
-    WardrobeKind(bool),
-    WardrobeSelect(usize),
-    WardrobeImport,
-    WardrobeCloud,
-    WardrobeUpload,
-    WardrobeActivateCape(usize),
-    WardrobeUseCloud,
-    WardrobeModel,
-    WardrobeRotate(i8),
-    WardrobeZoom(bool),
-    WardrobeHideCape,
     DeviceSignIn,
     CopyLoginCode,
     CancelLogin,
@@ -458,9 +460,6 @@ pub(super) fn button_rounded(
             my3_surface_high()
         },
     );
-    if !accent {
-        ui.border(x, y, w, h, radius, my3_border());
-    }
     let padding = (w * 0.10).clamp(8.0, 14.0);
     let font = if w < 90.0 {
         13.0
@@ -510,6 +509,31 @@ pub(super) fn button_rounded(
     }
 }
 
+/// An icon-only round button (Zalith's tonal circles: no label, no pill).
+fn icon_button(
+    ui: &mut Ui,
+    targets: &mut Vec<([f32; 4], Action)>,
+    rect: [f32; 4],
+    icon: Icon,
+    action: Action,
+    background: u32,
+    foreground: u32,
+) {
+    let [x, y, w, h] = rect;
+    ui.rounded(x, y, w, h, h * 0.5, background);
+    let size = (h * 0.55).clamp(14.0, 22.0);
+    ui.icon(
+        icon,
+        x + (w - size) * 0.5,
+        y + (h - size) * 0.5,
+        size,
+        foreground,
+    );
+    if let Some(c) = ui.clip_rect(rect) {
+        targets.push((c, action));
+    }
+}
+
 fn toggle(
     ui: &mut Ui,
     targets: &mut Vec<([f32; 4], Action)>,
@@ -534,7 +558,7 @@ fn toggle(
         50.0,
         26.0,
         13.0,
-        if on { my3_accent() } else { my3_track() },
+        if on { my3_accent() } else { my3_surface_high() },
     );
     ui.rounded(
         track_x + if on { 26.0 } else { 4.0 },
@@ -549,8 +573,139 @@ fn toggle(
     }
 }
 
+/// Settings list metrics: one tonal container per group, 64dp rows with 12dp gaps.
+const SETTINGS_ROW_H: f32 = 64.0;
+const SETTINGS_ROW_GAP: f32 = 12.0;
+const SETTINGS_GROUP_PAD: f32 = 8.0;
+const SETTINGS_GROUP_LABEL_H: f32 = 34.0;
+const SETTINGS_GROUP_GAP: f32 = 12.0;
+
+fn settings_group_height(rows: usize) -> f32 {
+    SETTINGS_GROUP_PAD * 2.0
+        + rows as f32 * SETTINGS_ROW_H
+        + rows.saturating_sub(1) as f32 * SETTINGS_ROW_GAP
+}
+
+/// The one group-title style: a small muted sentence-case label above its card.
+fn settings_group_label(ui: &mut Ui, x: f32, y: f32, title: &str) {
+    ui.text(Face::SemiBold, 12.5, x + 4.0, y + 2.0, my3_muted(), title);
+}
+
+/// One laid-out piece of the settings list, in content coordinates.
+enum SettingsSlot<'a> {
+    Label(&'a str),
+    Group(&'a [(&'a str, &'a str, SettingControl<'a>)]),
+}
+
+/// Walks the rows in order, reporting each group title and row group at its offset from the
+/// top, and returns the total content height. Every category lays out through this.
+fn settings_walk<'a>(
+    rows: &'a [(&'a str, &'a str, SettingControl<'a>)],
+    mut visit: impl FnMut(f32, f32, SettingsSlot<'a>),
+) -> f32 {
+    let mut y = 0.0;
+    let mut i = 0;
+    while i < rows.len() {
+        if let SettingControl::SectionHeader(title, _) = &rows[i].2 {
+            visit(y, SETTINGS_GROUP_LABEL_H, SettingsSlot::Label(title));
+            y += SETTINGS_GROUP_LABEL_H;
+            i += 1;
+            let start = i;
+            while i < rows.len() && !matches!(&rows[i].2, SettingControl::SectionHeader(..)) {
+                i += 1;
+            }
+            if i > start {
+                let height = settings_group_height(i - start);
+                visit(y, height, SettingsSlot::Group(&rows[start..i]));
+                y += height + SETTINGS_GROUP_GAP;
+            }
+        } else {
+            visit(
+                y,
+                SETTINGS_ROW_H,
+                SettingsSlot::Group(std::slice::from_ref(&rows[i])),
+            );
+            y += SETTINGS_ROW_H + SETTINGS_GROUP_GAP;
+            i += 1;
+        }
+    }
+    y
+}
+
+fn settings_rows_height(rows: &[(&str, &str, SettingControl<'_>)]) -> f32 {
+    settings_walk(rows, |_, _, _| {})
+}
+
+/// The offset of row `index` from the top of the content, for keeping a focused field
+/// above the keyboard.
+fn settings_row_top(rows: &[(&str, &str, SettingControl<'_>)], index: usize) -> f32 {
+    let mut seen = 0;
+    let mut top = 0.0;
+    settings_walk(rows, |y, _, slot| {
+        if let SettingsSlot::Group(group) = slot {
+            if index >= seen && index < seen + group.len() {
+                top = y
+                    + SETTINGS_GROUP_PAD
+                    + (index - seen) as f32 * (SETTINGS_ROW_H + SETTINGS_ROW_GAP);
+            }
+            seen += group.len();
+        }
+    });
+    top
+}
+
+/// Draws the whole settings list of a category: muted group labels and tonal cards of rows.
 #[allow(clippy::too_many_arguments)]
-fn draw_setting_card(
+fn draw_settings_rows(
+    ui: &mut Ui,
+    targets: &mut Vec<([f32; 4], Action)>,
+    list_targets: &mut Vec<([f32; 4], Action)>,
+    x: f32,
+    w: f32,
+    top: f32,
+    bottom: f32,
+    y0: f32,
+    scroll: f32,
+    rows: &[(&str, &str, SettingControl<'_>)],
+) {
+    settings_walk(rows, |y, height, slot| {
+        let y = y0 + y - scroll;
+        match slot {
+            SettingsSlot::Label(title) => {
+                if y + 20.0 >= top && y <= bottom {
+                    settings_group_label(ui, x, y, title);
+                }
+            }
+            SettingsSlot::Group(group) => {
+                if y + height < top || y > bottom {
+                    return;
+                }
+                ui.rounded(x, y, w, height, 20.0, my3_surface());
+                let mut row_y = y + SETTINGS_GROUP_PAD;
+                for &(title, subtitle, control) in group {
+                    if row_y + SETTINGS_ROW_H >= top && row_y <= bottom {
+                        draw_setting_row(
+                            ui,
+                            targets,
+                            list_targets,
+                            x + SETTINGS_GROUP_PAD,
+                            row_y,
+                            w - SETTINGS_GROUP_PAD * 2.0,
+                            SETTINGS_ROW_H,
+                            title,
+                            subtitle,
+                            control,
+                        );
+                    }
+                    row_y += SETTINGS_ROW_H + SETTINGS_ROW_GAP;
+                }
+            }
+        }
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_setting_row(
     ui: &mut Ui,
     targets: &mut Vec<([f32; 4], Action)>,
     list_targets: &mut Vec<([f32; 4], Action)>,
@@ -562,81 +717,26 @@ fn draw_setting_card(
     subtitle: &str,
     right_control: SettingControl<'_>,
 ) {
-    if let SettingControl::SectionHeader(badge, icon) = right_control {
-        ui.rounded(x, y + 6.0, w, h - 10.0, 16.0, my3_surface());
-        ui.border(x, y + 6.0, w, h - 10.0, 16.0, my3_border());
-        ui.rounded(x + 12.0, y + 13.0, 34.0, 34.0, 11.0, my3_accent_soft());
-        ui.icon(icon, x + 20.0, y + 21.0, 18.0, my3_accent());
-        let text_max = (w - 170.0).max(90.0);
-        let fitted_title = ui.fit_text(Face::SemiBold, 13.5, title, text_max);
-        ui.text(
-            Face::SemiBold,
-            13.5,
-            x + 56.0,
-            y + 12.0,
-            my3_accent(),
-            &fitted_title,
-        );
-        let fitted_sub = ui.fit_text(Face::Regular, 11.5, subtitle, text_max);
-        ui.text(
-            Face::Regular,
-            11.5,
-            x + 56.0,
-            y + 31.0,
-            my3_muted(),
-            &fitted_sub,
-        );
-        let chip_w = (ui.measure(Face::SemiBold, 10.5, badge) + 22.0).clamp(64.0, 124.0);
-        let chip_x = x + w - chip_w - 14.0;
-        let chip_y = y + (h - 24.0) * 0.5 + 1.0;
-        ui.rounded(chip_x, chip_y, chip_w, 24.0, 12.0, my3_accent_soft());
-        ui.border(chip_x, chip_y, chip_w, 24.0, 12.0, my3_accent());
-        ui.centered_fit(
-            Face::SemiBold,
-            10.0,
-            [chip_x + 4.0, chip_y, chip_w - 8.0, 24.0],
-            my3_accent(),
-            badge,
-        );
+    if matches!(right_control, SettingControl::SectionHeader(..)) {
         return;
     }
+    ui.rounded(x, y, w, h, 16.0, my3_card_bg());
 
-    let is_active_card = matches!(
-        right_control,
-        SettingControl::Toggle(true, _)
-            | SettingControl::Button(_, _, true)
-            | SettingControl::TextField { active: true, .. }
-    );
-    ui.rounded(
-        x,
-        y,
-        w,
-        h,
-        18.0,
-        if is_active_card {
-            my3_surface_high()
-        } else {
-            my3_card_bg()
-        },
-    );
-    if is_active_card {
-        ui.rounded(
-            x + 4.0,
-            y + 12.0,
-            3.5,
-            (h - 24.0).max(12.0),
-            1.8,
-            my3_accent(),
-        );
-    }
-
-    let text_max = (w - 236.0).max(90.0);
+    let reserved = match right_control {
+        SettingControl::Toggle(..) => 136.0,
+        SettingControl::Button(..) => 204.0,
+        SettingControl::TextField { .. } => 214.0,
+        SettingControl::Stepper(..) => 190.0,
+        SettingControl::Slider { .. } => 220.0,
+        SettingControl::SectionHeader(..) => 0.0,
+    };
+    let text_max = (w - reserved).max(60.0);
     let fitted_title = ui.fit_text(Face::SemiBold, 15.0, title, text_max);
     ui.text(
         Face::SemiBold,
         15.0,
         x + 16.0,
-        y + 10.0,
+        y + 13.0,
         my3_text(),
         &fitted_title,
     );
@@ -645,7 +745,7 @@ fn draw_setting_card(
         Face::Regular,
         12.5,
         x + 16.0,
-        y + 32.0,
+        y + 35.0,
         my3_muted(),
         &fitted_sub,
     );
@@ -657,11 +757,17 @@ fn draw_setting_card(
             list_targets.push((rect, action));
             toggle(ui, targets, rect, on, action);
         }
-        SettingControl::Button(label, action, accent) => {
+        SettingControl::Button(label, action, _accent) => {
             let bw = 176.0f32.min(w * 0.44);
             let rect = [x + w - bw - 14.0, y + (h - 38.0) * 0.5, bw, 38.0];
             list_targets.push((rect, action));
-            button(ui, targets, rect, label, action, accent);
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], 19.0, my3_surface_high());
+            let fitted = ui.fit_text(Face::Medium, 13.5, label, rect[2] - 20.0);
+            ui.centered_fit(Face::Medium, 13.5, rect, my3_text(), &fitted);
+            // The hit target: the tonal pill is drawn here, so it must be tappable here too.
+            if let Some(c) = ui.clip_rect(rect) {
+                targets.push((c, action));
+            }
         }
         SettingControl::TextField {
             label,
@@ -700,9 +806,8 @@ fn draw_setting_card(
                 val_w,
                 36.0,
                 12.0,
-                my3_surface(),
+                my3_surface_high(),
             );
-            ui.border(val_x, y + (h - 36.0) * 0.5, val_w, 36.0, 12.0, my3_border());
             let fitted_v = ui.fit_text(Face::SemiBold, 13.5, value_label, val_w - 10.0);
             let tw = ui.measure(Face::SemiBold, 13.5, &fitted_v);
             ui.text(
@@ -710,13 +815,13 @@ fn draw_setting_card(
                 13.5,
                 val_x + (val_w - tw) * 0.5,
                 y + (h - 20.0) * 0.5,
-                my3_accent(),
+                my3_text(),
                 &fitted_v,
             );
             list_targets.push((minus_rect, minus_action));
             list_targets.push((plus_rect, plus_action));
             button(ui, targets, minus_rect, "-", minus_action, false);
-            button(ui, targets, plus_rect, "+", plus_action, true);
+            button(ui, targets, plus_rect, "+", plus_action, false);
         }
         SettingControl::Slider {
             value_label,
@@ -731,10 +836,9 @@ fn draw_setting_card(
             let minus_rect = [track_x - 34.0 - 6.0, y + (h - 34.0) * 0.5, 34.0, 34.0];
 
             let pill_y = y + (h - 36.0) * 0.5;
-            ui.rounded(track_x, pill_y, track_w, 36.0, 12.0, my3_surface());
-            ui.border(track_x, pill_y, track_w, 36.0, 12.0, my3_border());
+            ui.rounded(track_x, pill_y, track_w, 36.0, 12.0, my3_surface_high());
 
-            // M3 Expressive Value Label + Linear Track Bar with Active Thumb
+            // M3 Expressive value label over a thin linear track with an active thumb.
             let fitted_v = ui.fit_text(Face::SemiBold, 12.0, value_label, track_w - 12.0);
             let tw = ui.measure(Face::SemiBold, 12.0, &fitted_v);
             ui.text(
@@ -742,7 +846,7 @@ fn draw_setting_card(
                 12.0,
                 track_x + (track_w - tw) * 0.5,
                 pill_y + 4.0,
-                my3_accent(),
+                my3_text(),
                 &fitted_v,
             );
 
@@ -772,11 +876,12 @@ fn draw_setting_card(
             list_targets.push((minus_rect, minus_action));
             list_targets.push((plus_rect, plus_action));
             button(ui, targets, minus_rect, "-", minus_action, false);
-            button(ui, targets, plus_rect, "+", plus_action, true);
+            button(ui, targets, plus_rect, "+", plus_action, false);
         }
     }
 }
 
+#[derive(Clone, Copy)]
 enum SettingControl<'a> {
     SectionHeader(&'a str, Icon),
     Toggle(bool, Action),
@@ -805,7 +910,7 @@ fn page_icon(page: Page) -> Icon {
         Page::Shaders => Icon::Shaders,
         Page::Installed => Icon::Installed,
         Page::Settings => Icon::Settings,
-        Page::Skins => Icon::Installed,
+        Page::Accounts => Icon::Person,
     }
 }
 
@@ -1145,111 +1250,104 @@ impl Launcher {
         };
         let (w, h) = (ui.w, ui.h);
         let active_th = crate::ha_launcher::client::ui_theme::active_theme();
+        // The background bleeds to the edges; everything interactive stays inside the safe area.
         ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
+        ui.avoid_cutout(safe_insets_px());
+        let (w, h) = (ui.w, ui.h);
 
-        // ---- Top Header Bar (brand lockup ... account pill) ----
-        ui.horizon_logo(18.0, 12.0, 28.0);
-        let account_name = self
-            .login
-            .profile
-            .clone()
-            .unwrap_or_else(|| self.catalog.config.name.clone());
-        let account_text_w = ui.measure(Face::Medium, 13.5, &account_name).min(136.0);
-        let pill_w = (account_text_w + 64.0).clamp(114.0, 204.0);
-        let pill_x = (w - 18.0 - pill_w).max(190.0);
-        let pill_y = 11.0;
-        let pill_h = 36.0;
-
-        let eq_btn_rect = [pill_x - 44.0, pill_y, 36.0, pill_h];
-        ui.rounded(
-            eq_btn_rect[0],
-            eq_btn_rect[1],
-            eq_btn_rect[2],
-            eq_btn_rect[3],
-            pill_h * 0.5,
-            my3_surface(),
-        );
-        ui.border(
-            eq_btn_rect[0],
-            eq_btn_rect[1],
-            eq_btn_rect[2],
-            eq_btn_rect[3],
-            pill_h * 0.5,
-            my3_border(),
-        );
-        ui.icon(
-            Icon::MenuEquals,
-            eq_btn_rect[0] + 9.0,
-            eq_btn_rect[1] + 9.0,
-            18.0,
-            my3_accent(),
-        );
-        self.targets.push((eq_btn_rect, Action::OpenControlEditor));
-
-        let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Starling");
-        let fitted_version = ui.fit_text(Face::Regular, 11.0, &self.app_version, brand_w);
-        ui.text(
-            Face::Regular,
-            11.0,
-            54.0,
-            30.0,
-            my3_muted(),
-            &fitted_version,
-        );
-
-        // Top-right Account Selector Pill with circular avatar head, username, and chevron.
-        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, my3_surface());
-        ui.border(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, my3_border());
-        ui.avatar_head_2d(pill_x + 6.0, pill_y + 4.0, 28.0, &account_name);
-        if self.login.signed_in {
-            ui.rounded(pill_x + 26.0, pill_y + 24.0, 9.0, 9.0, 4.5, my3_bg());
-            ui.rounded(
-                pill_x + 27.0,
-                pill_y + 25.0,
-                7.0,
-                7.0,
-                3.5,
-                color::hex(0x59D98E, 255),
-            );
+        // ---- Top bar (Zalith-style: title and back/home left, filled icon buttons right;
+        // the selected button expands into a labelled pill) ----
+        let page_now = self.catalog.page;
+        let bar_y = 6.0;
+        let bar_h = 40.0;
+        if page_now == Page::Play {
+            ui.text(Face::SemiBold, 17.0, 16.0, bar_y + 10.0, my3_text(), "Starling");
+        } else {
+            ui.icon(Icon::ArrowLeft, 14.0, bar_y + 9.0, 22.0, my3_text());
+            self.targets
+                .push(([8.0, bar_y, 36.0, bar_h], Action::Page(Page::Play)));
+            ui.icon(Icon::Home, 52.0, bar_y + 9.0, 22.0, my3_text());
+            self.targets
+                .push(([48.0, bar_y, 36.0, bar_h], Action::Page(Page::Play)));
+            let title = match page_now {
+                Page::Mods | Page::Packs | Page::Shaders => "Download",
+                Page::Installed => "Library",
+                Page::Settings => "Settings",
+                Page::Accounts => "Accounts",
+                Page::Play => "Starling",
+            };
+            let fitted_title = ui.fit_text(Face::SemiBold, 17.0, title, (w * 0.4).max(80.0));
+            ui.text(Face::SemiBold, 17.0, 96.0, bar_y + 10.0, my3_text(), &fitted_title);
         }
-        let fitted_acct = ui.fit_text(Face::Medium, 13.5, &account_name, pill_w - 62.0);
-        ui.text(
-            Face::Medium,
-            13.5,
-            pill_x + 37.0,
-            pill_y + 8.0,
-            my3_text(),
-            &fitted_acct,
-        );
+        let mut end_x = w - 12.0;
+        let top_buttons: [(Icon, &str, Page, bool); 2] = [
+            (
+                Icon::Download,
+                "Download",
+                Page::Mods,
+                matches!(page_now, Page::Mods | Page::Packs | Page::Shaders),
+            ),
+            (
+                Icon::GearWheel,
+                "Settings",
+                Page::Settings,
+                page_now == Page::Settings,
+            ),
+        ];
+        for (icon, label, target, selected) in top_buttons.iter().rev() {
+            let tw = if *selected {
+                ui.measure(Face::Medium, 13.5, label) + 12.0 + 8.0 + 22.0 + 12.0
+            } else {
+                40.0
+            };
+            let bx = end_x - tw;
+            if *selected {
+                ui.rounded(bx, bar_y, tw, bar_h, bar_h * 0.5, my3_nav_active());
+            }
+            let ix = if *selected {
+                bx + 12.0
+            } else {
+                bx + (tw - 22.0) * 0.5
+            };
+            ui.icon(*icon, ix, bar_y + (bar_h - 22.0) * 0.5, 22.0, my3_text());
+            if *selected {
+                ui.text(
+                    Face::Medium,
+                    13.5,
+                    ix + 30.0,
+                    bar_y + (bar_h - 19.0) * 0.5,
+                    my3_text(),
+                    label,
+                );
+            }
+            self.targets
+                .push(([bx, bar_y, tw, bar_h], Action::Page(*target)));
+            end_x = bx - 8.0;
+        }
+        // The folder button never takes a pill (Zalith's file-manager button).
+        let fx = end_x - 40.0;
         ui.icon(
-            Icon::ChevronDown,
-            pill_x + pill_w - 22.0,
-            pill_y + 12.0,
-            12.0,
-            my3_muted(),
+            Icon::Installed,
+            fx + 9.0,
+            bar_y + (bar_h - 22.0) * 0.5,
+            22.0,
+            my3_text(),
         );
-        self.targets
-            .push(([pill_x, pill_y, pill_w, pill_h], Action::Account));
+        let folder = if page_now == Page::Installed {
+            Action::SetInstalledSubTab(
+                if self.catalog.installed_sub_tab
+                    == crate::ha_launcher::catalog::InstalledSubTab::FileManager
+                {
+                    crate::ha_launcher::catalog::InstalledSubTab::Library
+                } else {
+                    crate::ha_launcher::catalog::InstalledSubTab::FileManager
+                },
+            )
+        } else {
+            Action::Page(Page::Installed)
+        };
+        self.targets.push(([fx, bar_y, 40.0, bar_h], folder));
 
-        // ---- Left Vertical Navigation Rail + Smooth Gliding Active Pill ----
-        let sidebar_w = if w < 560.0 { 136.0 } else { 184.0 };
-        ui.rounded(
-            sidebar_w,
-            56.0,
-            1.0,
-            (h - 68.0).max(10.0),
-            0.0,
-            my3_border(),
-        );
-        let nav_start_y = 62.0;
-        let nav_step = ((h - nav_start_y - 14.0) / 6.0).clamp(36.0, 48.0);
-        let nav_h = (nav_step - 5.0).clamp(32.0, 41.0);
-        let selected_idx = Page::ALL
-            .iter()
-            .position(|p| *p == self.catalog.page)
-            .unwrap_or(0);
-        let target_nav_y = nav_start_y + selected_idx as f32 * nav_step;
         let has_any_modal = self.catalog.project_modal.is_some()
             || self.catalog.fm_modal.is_some()
             || self.chooser.is_some()
@@ -1259,50 +1357,93 @@ impl Launcher {
         self.anim.step(
             self.catalog.page,
             self.catalog.settings_category,
-            target_nav_y,
+            62.0,
             has_any_modal,
             self.catalog.sections,
         );
 
-        // Draw gliding MY3 active indicator pill
-        ui.rounded(
-            10.0,
-            self.anim.nav_pill_y,
-            sidebar_w - 20.0,
-            nav_h,
-            nav_h * 0.5,
-            my3_nav_active(),
-        );
-
-        for (i, page) in Page::ALL.iter().enumerate() {
-            let nx = 10.0;
-            let ny = nav_start_y + i as f32 * nav_step;
-            let nw = sidebar_w - 20.0;
-            let selected = *page == self.catalog.page;
-            let fg = if selected { my3_text() } else { my3_muted() };
-            ui.icon(
-                page_icon(*page),
-                nx + 14.0,
-                ny + (nav_h - 17.0) * 0.5,
-                17.0,
-                fg,
-            );
-            let label = ui.fit_text(Face::Medium, 13.5, page.name(), nw - 42.0);
-            ui.text(
-                Face::Medium,
-                13.5,
-                nx + 39.0,
-                ny + (nav_h - 19.0) * 0.5,
-                fg,
-                &label,
-            );
-            self.targets
-                .push(([nx, ny, nw, nav_h], Action::Page(*page)));
+        // ---- Left rail on the catalog and settings screens (Zalith's sub-screen rail:
+        // icon in a tonal pill when selected, short label under it) ----
+        let rail_items: Vec<(Icon, &str, Action, bool)> = match page_now {
+            Page::Mods | Page::Packs | Page::Shaders => vec![
+                (Icon::Mods, "Mods", Action::Page(Page::Mods), page_now == Page::Mods),
+                (Icon::Packs, "Packs", Action::Page(Page::Packs), page_now == Page::Packs),
+                (
+                    Icon::Shaders,
+                    "Shaders",
+                    Action::Page(Page::Shaders),
+                    page_now == Page::Shaders,
+                ),
+            ],
+            Page::Settings => {
+                let cat = self.catalog.settings_category;
+                vec![
+                    (
+                        Icon::Monitor,
+                        "Video",
+                        Action::SettingsCat(SettingsCategory::Video),
+                        cat == SettingsCategory::Video,
+                    ),
+                    (
+                        Icon::Gamepad,
+                        "Controls",
+                        Action::SettingsCat(SettingsCategory::Controls),
+                        cat == SettingsCategory::Controls,
+                    ),
+                    (
+                        Icon::Gear,
+                        "Launcher",
+                        Action::SettingsCat(SettingsCategory::Launcher),
+                        cat == SettingsCategory::Launcher,
+                    ),
+                    (
+                        Icon::Flask,
+                        "Lab",
+                        Action::SettingsCat(SettingsCategory::Experimental),
+                        cat == SettingsCategory::Experimental,
+                    ),
+                    (
+                        Icon::Terminal,
+                        "Logs",
+                        Action::SettingsCat(SettingsCategory::Diagnostics),
+                        cat == SettingsCategory::Diagnostics,
+                    ),
+                ]
+            }
+            _ => Vec::new(),
+        };
+        let rail_w = if rail_items.is_empty() { 0.0 } else { 80.0 };
+        if !rail_items.is_empty() {
+            let item_h = (((h - 84.0) / rail_items.len() as f32)).clamp(52.0, 64.0);
+            let mut ry = 64.0;
+            for (icon, label, action, selected) in &rail_items {
+                if *selected {
+                    ui.rounded(12.0, ry + 4.0, rail_w - 16.0, 32.0, 16.0, my3_nav_active());
+                }
+                ui.icon(
+                    *icon,
+                    12.0 + (rail_w - 16.0 - 22.0) * 0.5,
+                    ry + 9.0,
+                    22.0,
+                    my3_text(),
+                );
+                let tw = ui.measure(Face::Medium, 10.5, label);
+                ui.text(
+                    Face::Medium,
+                    10.5,
+                    12.0 + (rail_w - 16.0 - tw) * 0.5,
+                    ry + 40.0,
+                    if *selected { my3_text() } else { my3_muted() },
+                    label,
+                );
+                self.targets.push(([4.0, ry, rail_w, item_h], *action));
+                ry += item_h;
+            }
         }
 
-        // ---- Main Content Area (with smooth slide transition offset) ----
-        let content_x = sidebar_w + 22.0;
-        let content_w = (w - content_x - 22.0).max(160.0);
+        // ---- Main content (full width below the bar, beside the rail when there is one) ----
+        let content_x = 16.0 + rail_w + if rail_w > 0.0 { 8.0 } else { 0.0 };
+        let content_w = (w - content_x - 16.0).max(160.0);
         let compact = content_w < 430.0;
         let page = self.catalog.page;
         let slide_y = self.anim.page_slide;
@@ -1316,7 +1457,7 @@ impl Launcher {
             .filter(|_| self.catalog.busy())
         {
             let frac = self.catalog.progress_fraction().clamp(0.0, 1.0);
-            self.anim.progress_smooth += (frac - self.anim.progress_smooth) * 0.25;
+            self.anim.progress_smooth = frac;
             let smooth_frac = self.anim.progress_smooth.clamp(0.04, 1.0);
             let total_mib = f64::from(self.catalog.downloading_size_mib.max(1.0));
             let done_mib = (total_mib * f64::from(frac)).clamp(0.0, total_mib);
@@ -1380,7 +1521,7 @@ impl Launcher {
                     0.0
                 };
                 let overall = ((current as f32 + fraction.clamp(0.0, 1.0)) / 6.0).clamp(0.02, 1.0);
-                self.anim.progress_smooth += (overall - self.anim.progress_smooth) * 0.25;
+                self.anim.progress_smooth = overall;
                 let smooth_overall = self.anim.progress_smooth.clamp(0.02, 1.0);
                 let (done_mib, total_mib) =
                     if progress.stage == InstallStage::Download && progress.total > 0 {
@@ -1433,101 +1574,231 @@ impl Launcher {
                     Action::CancelInstall,
                 );
             } else {
-                let card_y = 66.0 + slide_y;
-                let card_h = (h - 178.0).clamp(220.0, 280.0);
-                ui.rounded(content_x, card_y, content_w, card_h, 20.0, my3_surface());
-                ui.border(content_x, card_y, content_w, card_h, 20.0, my3_border());
+                // Zalith-shaped home: the main area is empty background with one version
+                // card, and the docked column at bottom-right (skin preview, account card,
+                // version card) does the work. No worlds section.
+                let top_y = 62.0 + slide_y;
+                let bottom = (h - 16.0).max(top_y + 240.0);
+                let dock_w = if content_w > 560.0 { 300.0 } else { 0.0 };
+                let main_w = if dock_w > 0.0 {
+                    content_w - dock_w - 12.0
+                } else {
+                    content_w
+                };
+                let account_name = self
+                    .login
+                    .profile
+                    .clone()
+                    .unwrap_or_else(|| self.catalog.config.name.clone());
+                let has_account = self.login.signed_in || !account_name.trim().is_empty();
+                let launching = self.launching;
 
-                ui.text(
-                    Face::SemiBold,
-                    23.0,
-                    content_x + 22.0,
-                    card_y + 18.0,
-                    my3_text(),
-                    if installed {
-                        "Ready to play"
-                    } else if compact {
-                        "Your Java worlds"
-                    } else {
-                        "Your Java worlds, on Android"
-                    },
-                );
-                ui.text(
-                    Face::Regular,
-                    14.0,
-                    content_x + 22.0,
-                    card_y + 52.0,
-                    my3_muted(),
-                    &format!(
-                        "Minecraft 26.3 • Profile {} • {}",
-                        self.catalog.config.profile + 1,
-                        self.catalog.config.renderer.label()
-                    ),
-                );
+                // Profile cards (Zalith's version cards): tap selects, the play button
+                // selects and launches.
+                {
+                    let profiles = launcher_profiles(&self.home, self.catalog.config.profile);
+                    let cols = if main_w > 430.0 { 2usize } else { 1usize };
+                    let card_w = (main_w - (cols - 1) as f32 * 8.0) / cols as f32;
+                    let card_h = 76.0;
+                    let mut idx = 0usize;
+                    for id in &profiles {
+                        let cx = content_x + (idx % cols) as f32 * (card_w + 8.0);
+                        let cy = top_y + (idx / cols) as f32 * (card_h + 8.0);
+                        if cy + card_h > bottom {
+                            break;
+                        }
+                        ui.rounded(cx, cy, card_w, card_h, 16.0, my3_card_bg());
+                        ui.rounded(cx + 12.0, cy + 18.0, 40.0, 40.0, 12.0, my3_surface_high());
+                        ui.horizon_logo(cx + 20.0, cy + 26.0, 24.0);
+                        ui.text(
+                            Face::Medium,
+                            14.5,
+                            cx + 64.0,
+                            cy + 16.0,
+                            my3_text(),
+                            "Minecraft 26.3",
+                        );
+                        let sub = ui.fit_text(
+                            Face::Regular,
+                            12.0,
+                            &format!(
+                                "Profile {} \u{2022} {}",
+                                id + 1,
+                                self.catalog.config.renderer.label()
+                            ),
+                            (card_w - 168.0).max(60.0),
+                        );
+                        ui.text(Face::Regular, 12.0, cx + 64.0, cy + 40.0, my3_muted(), &sub);
+                        self.targets
+                            .push(([cx, cy, card_w, card_h], Action::ChooseProfile(*id)));
+                        let play_r = [cx + card_w - 52.0, cy + 18.0, 40.0, 40.0];
+                        ui.rounded(play_r[0], play_r[1], 40.0, 40.0, 20.0, my3_surface_high());
+                        ui.icon(Icon::Play, play_r[0] + 11.0, play_r[1] + 10.0, 20.0, my3_text());
+                        if !launching {
+                            self.targets.push((play_r, Action::SelectAndPlay(*id)));
+                        }
+                        idx += 1;
+                    }
+                    // New-profile card at the end of the grid.
+                    let cx = content_x + (idx % cols) as f32 * (card_w + 8.0);
+                    let cy = top_y + (idx / cols) as f32 * (card_h + 8.0);
+                    if cy + card_h <= bottom {
+                        ui.rounded(cx, cy, card_w, card_h, 16.0, my3_card_bg());
+                        ui.icon(Icon::Plus, cx + 18.0, cy + 26.0, 24.0, my3_accent());
+                        ui.text(
+                            Face::Medium,
+                            14.5,
+                            cx + 54.0,
+                            cy + 28.0,
+                            my3_text(),
+                            "New profile",
+                        );
+                        self.targets
+                            .push(([cx, cy, card_w, card_h], Action::Profile));
+                    }
+                }
 
-                let btn_y = (h - 92.0).max(card_y + card_h + 12.0);
-                let play_w = content_w.min(256.0);
-                let is_launching = self.launching;
-                if is_launching {
-                    let radius = 19.0;
-                    ui.rounded(content_x, btn_y, play_w, 46.0, radius, my3_accent_soft());
-                    ui.stroke_rounded(content_x, btn_y, play_w, 46.0, radius, 1.6, my3_accent());
-                    let bar_w = (play_w - 28.0).max(40.0);
-                    let bar_x = content_x + 14.0;
-                    let bar_y = btn_y + 34.0;
-                    ui.rounded(bar_x, bar_y, bar_w, 5.0, 2.5, my3_track());
-                    let sw = (bar_w * 0.36).clamp(24.0, bar_w);
-                    let sx = bar_x + (bar_w - sw) * self.anim.shimmer_phase.clamp(0.0, 1.0);
-                    ui.rounded(sx, bar_y, sw, 5.0, 2.5, my3_accent());
-                    ui.centered_fit(
+                // Docked column: skin preview above, account + version cards at the bottom.
+                let dock_x = if dock_w > 0.0 {
+                    content_x + main_w + 12.0
+                } else {
+                    content_x
+                };
+                let dock_w = if dock_w > 0.0 { dock_w } else { content_w };
+                let cards_h = 60.0 + 2.0 + 64.0;
+                let dy = bottom - cards_h;
+                let preview_top = top_y + 8.0;
+                let preview_h = (dy - 12.0 - preview_top).max(0.0);
+                if preview_h > 40.0 {
+                    self.draw_character_preview(
+                        &mut ui,
+                        has_account,
+                        &account_name,
+                        dock_x,
+                        preview_top,
+                        dock_w,
+                        preview_h,
+                    );
+                }
+
+                ui.rounded(dock_x, dy, dock_w, 60.0, 18.0, my3_surface());
+                if has_account {
+                    ui.avatar_head_2d(dock_x + 12.0, dy + 11.0, 38.0, &account_name);
+                    let fitted_name = ui.fit_text(
                         Face::SemiBold,
-                        15.0,
-                        [content_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
+                        14.5,
+                        &account_name,
+                        (dock_w - 68.0).max(60.0),
+                    );
+                    ui.text(
+                        Face::SemiBold,
+                        14.5,
+                        dock_x + 62.0,
+                        dy + 12.0,
                         my3_text(),
-                        if installed {
-                            "Starting Starling…"
+                        &fitted_name,
+                    );
+                    ui.text(
+                        Face::Regular,
+                        12.0,
+                        dock_x + 62.0,
+                        dy + 34.0,
+                        my3_muted(),
+                        if self.login.signed_in {
+                            "Microsoft account"
                         } else {
-                            "Opening setup…"
+                            "Offline profile"
                         },
                     );
                 } else {
-                    button(
-                        &mut ui,
-                        &mut self.targets,
-                        [content_x, btn_y, play_w, 46.0],
-                        if self.error.is_some() {
-                            "Try again"
-                        } else if installed {
-                            "Play Minecraft 26.3"
-                        } else {
-                            "Set up Starling"
-                        },
-                        Action::Play,
-                        true,
+                    ui.icon(Icon::Plus, dock_x + 18.0, dy + 18.0, 24.0, my3_text());
+                    ui.text(
+                        Face::SemiBold,
+                        15.0,
+                        dock_x + 58.0,
+                        dy + 20.0,
+                        my3_text(),
+                        "Add account",
                     );
                 }
-                if content_w > 390.0 && !is_launching {
-                    button(
-                        &mut ui,
-                        &mut self.targets,
-                        [content_x + play_w + 12.0, btn_y, 134.0, 46.0],
-                        &format!("Profile {} v", self.catalog.config.profile + 1),
-                        Action::Profile,
-                        false,
+                self.targets
+                    .push(([dock_x, dy, dock_w, 60.0], Action::Page(Page::Accounts)));
+                let dy = dy + 60.0 + 2.0;
+
+                ui.rounded(dock_x, dy, dock_w, 64.0, 18.0, my3_surface());
+                if installed {
+                    ui.rounded(
+                        dock_x + 12.0,
+                        dy + 12.0,
+                        40.0,
+                        40.0,
+                        12.0,
+                        my3_card_bg(),
                     );
+                    ui.horizon_logo(dock_x + 20.0, dy + 20.0, 24.0);
+                    ui.text(
+                        Face::Medium,
+                        14.5,
+                        dock_x + 64.0,
+                        dy + 13.0,
+                        my3_text(),
+                        "Minecraft 26.3",
+                    );
+                    let vsub = ui.fit_text(
+                        Face::Regular,
+                        12.0,
+                        &format!(
+                            "Profile {} \u{2022} {}",
+                            self.catalog.config.profile + 1,
+                            self.catalog.config.renderer.label()
+                        ),
+                        (dock_w - 120.0).max(60.0),
+                    );
+                    ui.text(
+                        Face::Regular,
+                        12.0,
+                        dock_x + 64.0,
+                        dy + 36.0,
+                        my3_muted(),
+                        &vsub,
+                    );
+                    self.targets
+                        .push(([dock_x, dy, dock_w, 64.0], Action::Profile));
+                    ui.icon(
+                        Icon::Play,
+                        dock_x + dock_w - 34.0,
+                        dy + 22.0,
+                        20.0,
+                        my3_text(),
+                    );
+                    if !launching {
+                        self.targets
+                            .push(([dock_x + dock_w - 48.0, dy + 12.0, 40.0, 40.0], Action::Play));
+                    }
+                } else {
+                    ui.text(
+                        Face::Medium,
+                        14.5,
+                        dock_x + 16.0,
+                        dy + 22.0,
+                        my3_text(),
+                        "No version installed",
+                    );
+                    ui.icon(
+                        Icon::Play,
+                        dock_x + dock_w - 30.0,
+                        dy + 25.0,
+                        14.0,
+                        my3_muted(),
+                    );
+                    if !launching {
+                        self.targets
+                            .push(([dock_x, dy, dock_w, 64.0], Action::Play));
+                    }
                 }
             }
-        } else if page == Page::Skins {
-            self.wardrobe.draw(
-                &mut ui,
-                &mut self.targets,
-                self.catalog.scroll,
-                content_x,
-                content_w,
-                62.0 + slide_y,
-            );
-            self.list_view = Some(self.wardrobe.view);
-            self.catalog.scroll = self.catalog.scroll.min(self.wardrobe.view[2]);
+        } else if page == Page::Accounts {
+            self.draw_accounts_page(&mut ui, content_x, content_w, h, slide_y);
         } else if page.is_catalog() {
             let header_y = 62.0 + slide_y;
             ui.text(
@@ -1706,7 +1977,6 @@ impl Launcher {
                     continue;
                 }
                 ui.rounded(content_x, y, content_w, 64.0, 14.0, my3_card_bg());
-                ui.border(content_x, y, content_w, 64.0, 14.0, my3_card_border());
 
                 // Project icon: fetched Modrinth PFP if available, else MY3 vector icon badge.
                 let drawn_icon = if let Some((iw, ih, rgba)) = self.catalog.icons.get(*id) {
@@ -1791,7 +2061,6 @@ impl Launcher {
                     continue;
                 }
                 ui.rounded(content_x, y, content_w, 64.0, 14.0, my3_card_bg());
-                ui.border(content_x, y, content_w, 64.0, 14.0, my3_card_border());
 
                 // Project icon: fetched RGBA icon if ready, else MY3 vector icon badge.
                 let drawn_icon = if let Some((iw, ih, rgba)) = self.catalog.icons.get(&p.id) {
@@ -1947,7 +2216,7 @@ impl Launcher {
         let in_progress_dialog = (page == Page::Play && self.worker.is_some())
             || (self.catalog.downloading.is_some() && self.catalog.busy());
         if !in_progress_dialog {
-            let status = self.error.as_deref().unwrap_or(&self.catalog.status);
+            let status = self.error.as_deref().unwrap_or("");
             if !status.is_empty() && !page.is_catalog() {
                 let fitted =
                     ui.fit_text(Face::Regular, 12.5, status, (content_w - 116.0).max(60.0));
@@ -1960,9 +2229,8 @@ impl Launcher {
                     &fitted,
                 );
             }
-            if page == Page::Play
-                || (page == Page::Settings
-                    && self.catalog.settings_category == SettingsCategory::Overview)
+            if page == Page::Settings
+                && self.catalog.settings_category == SettingsCategory::Overview
             {
                 button(
                     &mut ui,
@@ -2089,14 +2357,6 @@ impl Launcher {
             self.list_targets.clear();
             self.list_view = None;
             let modal_t = self.anim.modal_anim.clamp(0.2, 1.0);
-            ui.rounded(
-                0.0,
-                0.0,
-                w,
-                h,
-                0.0,
-                crate::ha_launcher::client::hud::rgba(0, 0, 0, (180.0 * modal_t) as u8),
-            );
             let scale_in = 0.94 + 0.06 * modal_t;
             let width = (w - 32.0).min(360.0) * scale_in;
             let x = (w - width) * 0.5;
@@ -2137,44 +2397,8 @@ impl Launcher {
         {
             ui.border(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 12.0, my3_accent());
             self.cursor = (
-                f64::from((x + w / 2.0) * ui.density),
-                f64::from((y + h / 2.0) * ui.density),
-            );
-        }
-        if self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved) {
-            let point = [
-                self.cursor.0 as f32 / ui.density,
-                self.cursor.1 as f32 / ui.density,
-            ];
-            if let Some(([x, y, w, h], _)) = self.targets.iter().rev().find(|(rect, _)| {
-                point[0] >= rect[0]
-                    && point[0] <= rect[0] + rect[2]
-                    && point[1] >= rect[1]
-                    && point[1] <= rect[1] + rect[3]
-            }) {
-                ui.rounded(
-                    *x,
-                    *y,
-                    *w,
-                    *h,
-                    (*h * 0.42).clamp(10.0, 22.0),
-                    crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
-                );
-            }
-        }
-        if !self.mouse_down
-            && self.drag.is_none()
-            && let Some((action, time)) = self.feedback
-            && time.elapsed() < std::time::Duration::from_millis(160)
-            && let Some(([x, y, w, h], _)) = self.targets.iter().find(|(_, a)| *a == action)
-        {
-            ui.rounded(
-                *x,
-                *y,
-                *w,
-                *h,
-                (*h * 0.42).clamp(10.0, 22.0),
-                crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
+                f64::from((x + w / 2.0 + ui.ox) * ui.density),
+                f64::from((y + h / 2.0 + ui.oy) * ui.density),
             );
         }
         crate::ha_launcher::documents::draw_ui(&mut ui);
@@ -2214,49 +2438,9 @@ impl Launcher {
         use crate::ha_launcher::catalog::{InstalledFilter, InstalledSubTab};
         use crate::ha_launcher::client::content_files::Kind;
 
-        let header_y = 60.0 + slide_y;
-        ui.text(
-            Face::SemiBold,
-            19.0,
-            content_x,
-            header_y + 2.0,
-            my3_text(),
-            if self.catalog.installed_sub_tab == InstalledSubTab::Library {
-                "Content Library"
-            } else {
-                "Profile File Manager"
-            },
-        );
-
-        // Top right segmented sub-tab switcher (Library vs File Manager)
-        let tab_w = if compact { 104.0 } else { 126.0 };
-        let lib_rect = [
-            content_x + content_w - tab_w * 2.0 - 6.0,
-            header_y - 1.0,
-            tab_w,
-            32.0,
-        ];
-        let fm_rect = [content_x + content_w - tab_w, header_y - 1.0, tab_w, 32.0];
-        button(
-            ui,
-            &mut self.targets,
-            lib_rect,
-            "Library",
-            Action::SetInstalledSubTab(InstalledSubTab::Library),
-            self.catalog.installed_sub_tab == InstalledSubTab::Library,
-        );
-        button(
-            ui,
-            &mut self.targets,
-            fm_rect,
-            "File Manager",
-            Action::SetInstalledSubTab(InstalledSubTab::FileManager),
-            self.catalog.installed_sub_tab == InstalledSubTab::FileManager,
-        );
-
         if self.catalog.installed_sub_tab == InstalledSubTab::Library {
             // Row 1: Search filter input + Sort selector + Quick Import CTA
-            let row1_y = 96.0 + slide_y;
+            let row1_y = 54.0 + slide_y;
             let sort_w = if compact { 96.0 } else { 114.0 };
             let imp_w = if compact { 78.0 } else { 94.0 };
             let search_w = (content_w - sort_w - imp_w - 14.0).max(100.0);
@@ -2299,7 +2483,7 @@ impl Launcher {
             );
 
             // Row 2: Category filter pills (All, Mods, Resource Packs, Shaders)
-            let row2_y = 136.0 + slide_y;
+            let row2_y = 102.0 + slide_y;
             let pill_gap = 6.0;
             let pill_w = ((content_w - pill_gap * 3.0) / 4.0).max(64.0);
             for (i, filter) in InstalledFilter::ALL.into_iter().enumerate() {
@@ -2353,7 +2537,6 @@ impl Launcher {
                 self.list_view = None;
                 let card_h = (bottom - top - 8.0).clamp(110.0, 176.0);
                 ui.rounded(content_x, top, content_w, card_h, 18.0, my3_surface());
-                ui.border(content_x, top, content_w, card_h, 18.0, my3_border());
                 ui.rounded(
                     content_x + 20.0,
                     top + 18.0,
@@ -2432,9 +2615,11 @@ impl Launcher {
             for (row_idx, (orig_idx, item)) in filtered.into_iter().enumerate() {
                 let y = top + row_idx as f32 * row_h - self.catalog.scroll;
                 let card_h = 62.0;
-                let toggle_r = [content_x + content_w - 196.0, y + 12.0, 56.0, 38.0];
-                let export_r = [content_x + content_w - 132.0, y + 14.0, 58.0, 34.0];
-                let delete_r = [content_x + content_w - 68.0, y + 14.0, 58.0, 34.0];
+                let act = 36.0;
+                let delete_r = [content_x + content_w - 10.0 - act, y + 13.0, act, act];
+                let export_r = [delete_r[0] - 8.0 - act, y + 13.0, act, act];
+                let switch_x = export_r[0] - 12.0 - 52.0;
+                let toggle_r = [switch_x - 2.0, y + 12.0, 56.0, 38.0];
                 self.list_targets
                     .push((toggle_r, Action::ToggleLocal(orig_idx)));
                 self.list_targets
@@ -2445,19 +2630,7 @@ impl Launcher {
                 if y + card_h < top || y > bottom {
                     continue;
                 }
-                ui.rounded(content_x, y, content_w, card_h, 14.0, my3_card_bg());
-                ui.border(
-                    content_x,
-                    y,
-                    content_w,
-                    card_h,
-                    14.0,
-                    if item.enabled {
-                        my3_accent()
-                    } else {
-                        my3_card_border()
-                    },
-                );
+                ui.rounded(content_x, y, content_w, card_h, 16.0, my3_card_bg());
 
                 // Left file-type icon + badge pill (MOD / PACK / SHADER)
                 let kind_icon = match item.kind {
@@ -2504,7 +2677,7 @@ impl Launcher {
                 let status_str = if item.enabled { "ACTIVE" } else { "OFF" };
                 let status_w = if item.enabled { 48.0 } else { 34.0 };
                 let text_x = content_x + 64.0;
-                let max_title_w = (content_w - 280.0 - status_w).max(60.0);
+                let max_title_w = (content_w - 228.0 - status_w).max(60.0);
                 let fitted_title = ui.fit_text(Face::SemiBold, 14.5, &item.title, max_title_w);
                 let title_w = ui.text(
                     Face::SemiBold,
@@ -2544,31 +2717,33 @@ impl Launcher {
                     11.5,
                     text_x,
                     y + 34.0,
-                    (content_w - 270.0).max(70.0),
+                    (content_w - 228.0).max(70.0),
                     my3_muted(),
                     &item.subtitle,
                 );
 
-                // Enable/Disable M3 switch + Export & Delete buttons
+                // Enable/Disable M3 switch + Export & Delete icon buttons
                 ui.m3_switch(toggle_r[0] + 2.0, y + 17.0, item.enabled);
                 if let Some(c) = ui.clip_rect(toggle_r) {
                     self.targets.push((c, Action::ToggleLocal(orig_idx)));
                 }
-                button(
+                icon_button(
                     ui,
                     &mut self.targets,
                     export_r,
-                    "Export",
+                    Icon::Share,
                     Action::ExportLocal(orig_idx),
-                    false,
+                    my3_surface_high(),
+                    my3_text(),
                 );
-                button(
+                icon_button(
                     ui,
                     &mut self.targets,
                     delete_r,
-                    "Delete",
+                    Icon::Trash,
                     Action::DeleteLocal(orig_idx),
-                    false,
+                    my3_surface_high(),
+                    my3_text(),
                 );
             }
             ui.set_clip(None);
@@ -2766,7 +2941,6 @@ impl Launcher {
             self.list_view = None;
             let empty_h = (bottom - top - 8.0).clamp(96.0, 152.0);
             ui.rounded(content_x, top, content_w, empty_h, 16.0, my3_surface());
-            ui.border(content_x, top, content_w, empty_h, 16.0, my3_border());
             ui.icon(
                 Icon::Folder,
                 content_x + 20.0,
@@ -2974,14 +3148,7 @@ impl Launcher {
         self.list_view = None;
 
         let modal_t = self.anim.modal_anim.clamp(0.2, 1.0);
-        ui.rounded(
-            0.0,
-            0.0,
-            w,
-            h,
-            0.0,
-            crate::ha_launcher::client::hud::rgba(6, 5, 12, (185.0 * modal_t) as u8),
-        );
+        let _ = modal_t;
 
         match modal {
             crate::ha_launcher::catalog::FmModal::ConfirmDelete { paths } => {
@@ -3258,8 +3425,9 @@ impl Launcher {
         }
     }
 
-    /// Material You 3 Project Detail Dialog showing Modrinth PFP, Description,
-    /// Gallery Screenshots, and selectable Versions to Download.
+    /// Material You 3 project sheet: the project's info beside its versions on wide screens,
+    /// stacked with the info fixed on top on phones. No scrim, no border: a flat full-screen
+    /// sheet over the launcher.
     fn draw_project_modal(&mut self, ui: &mut Ui, w: f32, h: f32) {
         // The install label asks the catalog about the project the modal is showing, so work it out
         // before the modal is borrowed mutably for drawing.
@@ -3290,281 +3458,361 @@ impl Launcher {
         self.targets.clear();
         self.list_targets.clear();
 
-        // Scrim backdrop
-        let alpha = (185.0 * self.anim.modal_anim.clamp(0.2, 1.0)) as u8;
-        ui.rounded(
-            0.0,
-            0.0,
-            w,
-            h,
-            0.0,
-            crate::ha_launcher::client::hud::rgba(6, 5, 12, alpha),
+        let page = self.catalog.page;
+        let slide = (1.0 - self.anim.modal_anim.clamp(0.0, 1.0)) * 10.0;
+
+        // Full-screen sheet: no scrim, no border, just the launcher's own background.
+        ui.rounded(0.0, 0.0, w, h, 0.0, my3_bg());
+
+        let pad = 16.0;
+        let header_y = 10.0 + slide;
+        let header_h = 44.0;
+
+        // Header row: a bare back button, the project title, the install action.
+        let back = [pad - 4.0, header_y, header_h, header_h];
+        ui.icon(
+            Icon::ArrowLeft,
+            back[0] + (back[2] - 22.0) * 0.5,
+            back[1] + (back[3] - 22.0) * 0.5,
+            22.0,
+            my3_text(),
         );
+        self.targets.push((back, Action::CloseProjectModal));
 
-        let scale_in = 0.94 + 0.06 * self.anim.modal_anim.clamp(0.0, 1.0);
-        let mw = ((w - 44.0).min(640.0) * scale_in).max(280.0);
-        let mh = ((h - 36.0).min(385.0) * scale_in).max(230.0);
-        let mx = (w - mw) * 0.5;
-        let my = (h - mh) * 0.5;
-
-        ui.rounded(mx, my, mw, mh, 22.0, my3_surface());
-        ui.border(mx, my, mw, mh, 22.0, my3_border());
-
-        // Modal Top Header (PFP + Title + Author/Downloads + Close Button)
-        let icon_drawn = if let Some((iw, ih, rgba)) = self.catalog.icons.get(&modal.project.id) {
-            ui.image(
-                &modal.project.id,
-                *iw,
-                *ih,
-                rgba,
-                mx + 18.0,
-                my + 16.0,
-                50.0,
-                50.0,
-            )
-        } else {
-            false
-        };
-        if !icon_drawn {
-            ui.rounded(mx + 18.0, my + 16.0, 50.0, 50.0, 14.0, my3_accent_soft());
-            ui.icon(
-                page_icon(self.catalog.page),
-                mx + 31.0,
-                my + 29.0,
-                24.0,
-                my3_accent(),
-            );
-        }
-
-        let close_rect = [mx + mw - 54.0, my + 16.0, 38.0, 38.0];
-        icon_action_button(
-            ui,
-            &mut self.targets,
-            close_rect,
-            my3_surface_high(),
-            Icon::Close,
-            Action::CloseProjectModal,
-        );
-
-        let title_max = (mw - 146.0).max(100.0);
-        let fitted_title = ui.fit_text(Face::SemiBold, 18.5, &modal.project.title, title_max);
+        let title_x = back[0] + back[2] + 8.0;
+        let install_w = ((w - title_x - pad) * 0.5).clamp(132.0, 300.0);
+        let install_rect = [w - pad - install_w, header_y, install_w, header_h];
+        let title_w = (install_rect[0] - 12.0 - title_x).max(48.0);
+        let fitted_title = ui.fit_text(Face::SemiBold, 18.5, &modal.project.title, title_w);
         ui.text(
             Face::SemiBold,
             18.5,
-            mx + 78.0,
-            my + 16.0,
+            title_x,
+            header_y + (header_h - 18.5 * 1.45) * 0.5,
             my3_text(),
             &fitted_title,
         );
-
-        let mut meta_parts = vec![format!("by {}", modal.author)];
-        if modal.downloads > 0 {
-            meta_parts.push(format!("{} downloads", format_downloads(modal.downloads)));
-        }
-        if !modal.license.is_empty() {
-            meta_parts.push(modal.license.clone());
-        }
-        if modal.loading {
-            meta_parts.push("Syncing Modrinth details...".into());
-        }
-        let meta_line = meta_parts.join("  •  ");
-        let fitted_meta = ui.fit_text(Face::Regular, 12.5, &meta_line, title_max);
-        ui.text(
-            Face::Regular,
-            12.5,
-            mx + 78.0,
-            my + 41.0,
-            my3_muted(),
-            &fitted_meta,
-        );
-
-        // Divider under modal header
-        ui.rounded(mx + 16.0, my + 74.0, mw - 32.0, 1.0, 0.0, my3_border());
-
-        // Scrollable Body Area (Description + Gallery Screenshots + Versions List)
-        let body_top = my + 82.0;
-        let body_bottom = my + mh - 62.0;
-        let inner_x = mx + 18.0;
-        let inner_w = mw - 36.0;
-
-        let desc_lines =
-            wrap_text_lines(ui, Face::Regular, 13.0, &modal.description, inner_w - 8.0);
-        let desc_h = (desc_lines.len() as f32 * 18.5).max(24.0);
-        let gallery_h = if modal.screenshots.is_empty() {
-            0.0
-        } else {
-            118.0
-        };
-        let versions_h = 28.0 + (modal.versions.len().min(6) as f32) * 38.0;
-        let total_content_h = 24.0 + desc_h + gallery_h + versions_h + 16.0;
-        let max_scroll = (total_content_h - (body_bottom - body_top)).max(0.0);
-        modal.scroll = modal.scroll.clamp(0.0, max_scroll);
-        self.list_view = Some([body_top, body_bottom, max_scroll]);
-
-        ui.set_clip(Some([
-            mx + 4.0,
-            body_top,
-            mw - 8.0,
-            (body_bottom - body_top).max(1.0),
-        ]));
-        let mut cy = body_top - modal.scroll;
-
-        // Section 1: About / Description
-        if cy + 20.0 >= body_top && cy <= body_bottom {
-            ui.text(
-                Face::SemiBold,
-                14.0,
-                inner_x,
-                cy,
-                my3_accent(),
-                "About Project",
-            );
-        }
-        cy += 22.0;
-        for line in &desc_lines {
-            if cy + 18.0 >= body_top && cy <= body_bottom {
-                ui.text(Face::Regular, 13.0, inner_x, cy, my3_text(), line);
-            }
-            cy += 18.5;
-        }
-        cy += 8.0;
-
-        // Section 2: Screenshots (from Modrinth gallery)
-        if !modal.screenshots.is_empty() {
-            if cy + 20.0 >= body_top && cy <= body_bottom {
-                ui.text(
-                    Face::SemiBold,
-                    14.0,
-                    inner_x,
-                    cy,
-                    my3_accent(),
-                    "Screenshots",
-                );
-            }
-            cy += 22.0;
-            let count = modal.screenshots.len().min(3) as f32;
-            let gap = 10.0;
-            let card_w = ((inner_w - gap * (count - 1.0)) / count).clamp(110.0, 200.0);
-            let card_h = 84.0;
-            if cy + card_h >= body_top && cy <= body_bottom {
-                for (idx, (caption, sw, sh, rgba)) in modal.screenshots.iter().take(3).enumerate() {
-                    let sx = inner_x + idx as f32 * (card_w + gap);
-                    ui.rounded(sx, cy, card_w, card_h, 12.0, my3_card_bg());
-                    ui.border(sx, cy, card_w, card_h, 12.0, my3_card_border());
-                    let key = format!("shot:{}:{idx}", modal.project.id);
-                    let _ = ui.image(
-                        &key,
-                        *sw,
-                        *sh,
-                        rgba,
-                        sx + 3.0,
-                        cy + 3.0,
-                        card_w - 6.0,
-                        card_h - 22.0,
-                    );
-                    let cap_fit = ui.fit_text(Face::Regular, 11.0, caption, card_w - 12.0);
-                    ui.text(
-                        Face::Regular,
-                        11.0,
-                        sx + 6.0,
-                        cy + card_h - 17.0,
-                        my3_muted(),
-                        &cap_fit,
-                    );
-                }
-            }
-            cy += card_h + 12.0;
-        }
-
-        // Section 3: Selectable Versions to Download
-        if cy + 20.0 >= body_top && cy <= body_bottom {
-            ui.text(
-                Face::SemiBold,
-                14.0,
-                inner_x,
-                cy,
-                my3_accent(),
-                "Available Versions",
-            );
-        }
-        cy += 24.0;
-        for (v_idx, ver) in modal.versions.iter().take(6).enumerate() {
-            let selected = modal.selected_version == v_idx;
-            let row_rect = [inner_x, cy, inner_w, 34.0];
-            self.list_targets
-                .push((row_rect, Action::SelectModalVersion(v_idx)));
-            if cy + 34.0 >= body_top && cy <= body_bottom {
-                ui.rounded(
-                    inner_x,
-                    cy,
-                    inner_w,
-                    34.0,
-                    10.0,
-                    if selected {
-                        my3_accent_soft()
-                    } else {
-                        my3_card_bg()
-                    },
-                );
-                ui.border(
-                    inner_x,
-                    cy,
-                    inner_w,
-                    34.0,
-                    10.0,
-                    if selected {
-                        my3_accent()
-                    } else {
-                        my3_card_border()
-                    },
-                );
-                let ver_title = format!(
-                    "{}v{}  •  MC {}  ({})",
-                    if selected { "● " } else { "○ " },
-                    ver.number,
-                    ver.game_versions.first().map_or("26.3", String::as_str),
-                    if ver.loaders.is_empty() {
-                        modal.project.source.label().to_owned()
-                    } else {
-                        ver.loaders.join(", ")
-                    }
-                );
-                let fitted_v = ui.fit_text(Face::Medium, 13.0, &ver_title, inner_w - 24.0);
-                ui.text(
-                    Face::Medium,
-                    13.0,
-                    inner_x + 12.0,
-                    cy + 7.0,
-                    if selected { my3_text() } else { my3_muted() },
-                    &fitted_v,
-                );
-                if let Some(c) = ui.clip_rect(row_rect) {
-                    self.targets.push((c, Action::SelectModalVersion(v_idx)));
-                }
-            }
-            cy += 38.0;
-        }
-
-        ui.set_clip(None);
-        // Modal Bottom Action Bar
-        ui.rounded(mx + 16.0, my + mh - 56.0, mw - 32.0, 1.0, 0.0, my3_border());
-
         button(
             ui,
             &mut self.targets,
-            [mx + 18.0, my + mh - 48.0, 108.0, 38.0],
-            "Close",
-            Action::CloseProjectModal,
-            false,
-        );
-        button(
-            ui,
-            &mut self.targets,
-            [mx + 136.0, my + mh - 48.0, mw - 154.0, 38.0],
+            install_rect,
             &install_label,
             Action::InstallModalProject,
             true,
         );
+
+        // One rule under the header is the sheet's only divider.
+        let body_top = header_y + header_h + 14.0;
+        let body_bottom = h - 14.0;
+        ui.rounded(
+            pad,
+            header_y + header_h + 7.0,
+            w - pad * 2.0,
+            1.0,
+            0.0,
+            my3_border(),
+        );
+
+        let body_h = (body_bottom - body_top).max(80.0);
+        let content_w = w - pad * 2.0;
+        let icon = self
+            .catalog
+            .icons
+            .get(&modal.project.id)
+            .map(|(iw, ih, rgba)| (*iw, *ih, rgba.as_slice()));
+
+        if content_w > 700.0 {
+            // Two columns, as Zalith's addon screen: project info on the left
+            // (its projectUIWeight) and the versions on the right (versionsUIWeight).
+            let gap = 16.0;
+            let left_w = (content_w - gap) * 0.3;
+            let right_w = content_w - gap - left_w;
+            Self::draw_project_info(ui, [pad, body_top, left_w, body_h], modal, icon, page);
+            let view = Self::draw_project_versions(
+                ui,
+                [pad + left_w + gap, body_top, right_w, body_h],
+                modal,
+                &mut self.list_targets,
+                &mut self.targets,
+            );
+            modal.scroll = modal.scroll.clamp(0.0, view[2]);
+            self.list_view = Some(view);
+        } else {
+            // Narrow: the info is a fixed band on top; only the versions scroll.
+            let info_h = (body_h * 0.38)
+                .clamp(150.0, 260.0)
+                .min((body_h - 132.0).max(100.0));
+            Self::draw_project_info(ui, [pad, body_top, content_w, info_h], modal, icon, page);
+            let list_y = body_top + info_h + 12.0;
+            let view = Self::draw_project_versions(
+                ui,
+                [pad, list_y, content_w, body_bottom - list_y],
+                modal,
+                &mut self.list_targets,
+                &mut self.targets,
+            );
+            modal.scroll = modal.scroll.clamp(0.0, view[2]);
+            self.list_view = Some(view);
+        }
+    }
+
+    /// The project's own panel: icon, title, author/downloads/license, description and
+    /// gallery screenshots, drawn as a flat tonal card and clipped to `rect`.
+    fn draw_project_info(
+        ui: &mut Ui,
+        rect: [f32; 4],
+        modal: &crate::ha_launcher::catalog::ProjectModal,
+        icon: Option<(u32, u32, &[u8])>,
+        page: Page,
+    ) {
+        let [x, y, w, h] = rect;
+        if w < 40.0 || h < 40.0 {
+            return;
+        }
+        ui.rounded(x, y, w, h, 20.0, my3_surface());
+        let p = 16.0;
+        let ix = x + p;
+        let iw = (w - p * 2.0).max(40.0);
+        let bottom = y + h - p;
+        let mut cy = y + p;
+
+        // Header: icon, title and the author/downloads/license line. A tall panel centres
+        // them over a large icon; a short band (the narrow stack) keeps a compact row.
+        let roomy = h >= 340.0;
+        if roomy {
+            let size = (iw * 0.28).clamp(56.0, 72.0);
+            let icon_x = ix + (iw - size) * 0.5;
+            let drawn = icon.is_some_and(|(iw_px, ih_px, rgba)| {
+                ui.image(
+                    &modal.project.id,
+                    iw_px,
+                    ih_px,
+                    rgba,
+                    icon_x,
+                    cy,
+                    size,
+                    size,
+                )
+            });
+            if !drawn {
+                ui.rounded(icon_x, cy, size, size, 16.0, my3_accent_soft());
+                let glyph = (size * 0.42).clamp(20.0, 30.0);
+                ui.icon(
+                    page_icon(page),
+                    icon_x + (size - glyph) * 0.5,
+                    cy + (size - glyph) * 0.5,
+                    glyph,
+                    my3_accent(),
+                );
+            }
+            cy += size + 10.0;
+
+            let fitted = ui.fit_text(Face::SemiBold, 18.0, &modal.project.title, iw);
+            let tw = ui.measure(Face::SemiBold, 18.0, &fitted);
+            ui.text(
+                Face::SemiBold,
+                18.0,
+                ix + (iw - tw) * 0.5,
+                cy,
+                my3_text(),
+                &fitted,
+            );
+            cy += 26.0;
+
+            let meta = Self::project_meta_line(modal);
+            let fitted = ui.fit_text(Face::Regular, 12.5, &meta, iw);
+            let mw = ui.measure(Face::Regular, 12.5, &fitted);
+            ui.text(
+                Face::Regular,
+                12.5,
+                ix + (iw - mw) * 0.5,
+                cy,
+                my3_muted(),
+                &fitted,
+            );
+            cy += 24.0;
+        } else {
+            let size = 52.0f32.min((h * 0.3).max(32.0));
+            let drawn = icon.is_some_and(|(iw_px, ih_px, rgba)| {
+                ui.image(&modal.project.id, iw_px, ih_px, rgba, ix, cy, size, size)
+            });
+            if !drawn {
+                ui.rounded(ix, cy, size, size, 14.0, my3_accent_soft());
+                let glyph = (size * 0.46).clamp(18.0, 26.0);
+                ui.icon(
+                    page_icon(page),
+                    ix + (size - glyph) * 0.5,
+                    cy + (size - glyph) * 0.5,
+                    glyph,
+                    my3_accent(),
+                );
+            }
+            let tx = ix + size + 12.0;
+            let tw = (iw - size - 12.0).max(40.0);
+            let fitted = ui.fit_text(Face::SemiBold, 17.0, &modal.project.title, tw);
+            ui.text(Face::SemiBold, 17.0, tx, cy + 2.0, my3_text(), &fitted);
+            let meta = Self::project_meta_line(modal);
+            let fitted = ui.fit_text(Face::Regular, 12.0, &meta, tw);
+            ui.text(Face::Regular, 12.0, tx, cy + 27.0, my3_muted(), &fitted);
+            cy += size.max(52.0) + 10.0;
+        }
+
+        if cy + 18.0 > bottom {
+            return;
+        }
+        ui.text(Face::SemiBold, 14.0, ix, cy, my3_text(), "About Project");
+        cy += 22.0;
+
+        // Reserve the first screenshot only when three description lines still fit.
+        let shot_h = (iw * 0.56).clamp(60.0, 132.0);
+        let shot_block = 30.0 + shot_h + 8.0;
+        let reserve = if !modal.screenshots.is_empty() && bottom - cy - shot_block >= 3.0 * 18.5 {
+            shot_block
+        } else {
+            0.0
+        };
+        let desc_lines = wrap_text_lines(ui, Face::Regular, 13.0, &modal.description, iw);
+        let desc_max = (((bottom - cy - reserve) / 18.5).floor().max(0.0) as usize).min(12);
+        for line in desc_lines.iter().take(desc_max) {
+            ui.text(Face::Regular, 13.0, ix, cy, my3_text(), line);
+            cy += 18.5;
+        }
+
+        if reserve > 0.0 && cy + shot_block <= bottom {
+            let (caption, sw, sh, rgba) = &modal.screenshots[0];
+            cy += 4.0;
+            ui.text(Face::SemiBold, 14.0, ix, cy, my3_text(), "Screenshots");
+            cy += 22.0;
+            ui.rounded(ix, cy, iw, shot_h, 14.0, my3_card_bg());
+            let key = format!("shot:{}:0", modal.project.id);
+            let _ = ui.image(
+                &key,
+                *sw,
+                *sh,
+                rgba,
+                ix + 3.0,
+                cy + 3.0,
+                iw - 6.0,
+                shot_h - 22.0,
+            );
+            let cap = ui.fit_text(Face::Regular, 11.0, caption, iw - 12.0);
+            ui.text(
+                Face::Regular,
+                11.0,
+                ix + 6.0,
+                cy + shot_h - 17.0,
+                my3_muted(),
+                &cap,
+            );
+        }
+    }
+
+    /// The versions panel: a fixed header and the selectable version rows in a scroll
+    /// area. Returns `[top, bottom, max_scroll]` for the shared scroll wiring.
+    fn draw_project_versions(
+        ui: &mut Ui,
+        rect: [f32; 4],
+        modal: &crate::ha_launcher::catalog::ProjectModal,
+        list_targets: &mut Vec<([f32; 4], Action)>,
+        targets: &mut Vec<([f32; 4], Action)>,
+    ) -> [f32; 3] {
+        let [x, y, w, h] = rect;
+        let h = h.max(60.0);
+        ui.rounded(x, y, w, h, 20.0, my3_surface());
+        let p = 16.0;
+        let ix = x + p;
+        let iw = (w - p * 2.0).max(60.0);
+        let top = y + p;
+        let bottom = y + h - p;
+
+        ui.text(
+            Face::SemiBold,
+            15.0,
+            ix,
+            top,
+            my3_text(),
+            "Available Versions",
+        );
+        let list_top = top + 26.0;
+        let row_h = 52.0;
+        let gap = 8.0;
+        let count = modal.versions.len() as f32;
+        let content_h = if count > 0.0 {
+            count * row_h + (count - 1.0) * gap
+        } else {
+            0.0
+        };
+        let max_scroll = (content_h - (bottom - list_top).max(0.0)).max(0.0);
+        let scroll = modal.scroll.clamp(0.0, max_scroll);
+
+        ui.set_clip(Some([
+            x + 4.0,
+            list_top,
+            w - 8.0,
+            (bottom - list_top).max(1.0),
+        ]));
+        for (v_idx, ver) in modal.versions.iter().enumerate() {
+            let ry = list_top + v_idx as f32 * (row_h + gap) - scroll;
+            let row = [ix, ry, iw, row_h];
+            list_targets.push((row, Action::SelectModalVersion(v_idx)));
+            if ry + row_h < list_top || ry > bottom {
+                continue;
+            }
+            let selected = modal.selected_version == v_idx;
+            ui.rounded(
+                ix,
+                ry,
+                iw,
+                row_h,
+                16.0,
+                if selected {
+                    my3_accent_soft()
+                } else {
+                    my3_card_bg()
+                },
+            );
+            let ver_title = format!(
+                "{}v{}  •  MC {}  ({})",
+                if selected { "● " } else { "○ " },
+                ver.number,
+                ver.game_versions.first().map_or("26.3", String::as_str),
+                if ver.loaders.is_empty() {
+                    modal.project.source.label().to_owned()
+                } else {
+                    ver.loaders.join(", ")
+                }
+            );
+            let fitted_v = ui.fit_text(Face::Medium, 13.5, &ver_title, iw - 24.0);
+            ui.text(
+                Face::Medium,
+                13.5,
+                ix + 12.0,
+                ry + (row_h - 13.5 * 1.45) * 0.5,
+                if selected { my3_text() } else { my3_muted() },
+                &fitted_v,
+            );
+            if let Some(c) = ui.clip_rect(row) {
+                targets.push((c, Action::SelectModalVersion(v_idx)));
+            }
+        }
+        ui.set_clip(None);
+
+        [list_top, bottom, max_scroll]
+    }
+
+    /// The author, downloads, license and sync state, as the project header shows them.
+    fn project_meta_line(modal: &crate::ha_launcher::catalog::ProjectModal) -> String {
+        let mut parts = vec![format!("by {}", modal.author)];
+        if modal.downloads > 0 {
+            parts.push(format!("{} downloads", format_downloads(modal.downloads)));
+        }
+        if !modal.license.is_empty() {
+            parts.push(modal.license.clone());
+        }
+        if modal.loading {
+            parts.push("Syncing Modrinth details...".into());
+        }
+        parts.join("  •  ")
     }
 
     fn draw_diagnostics_summary_modal(&mut self, ui: &mut Ui, w: f32, h: f32) {
@@ -3783,6 +4031,318 @@ impl Launcher {
     /// Revamped Settings tab matching `45062.jpg` with 2-column MY3 category cards
     /// and dedicated sub-pages for Video, Launcher, Controls, Experimental, and Diagnostics.
     #[allow(clippy::too_many_arguments)]
+    /// The account's character (its fetched skin, else Steve) rendered once per
+    /// account/skin and drawn into the rect: the home dock's and the accounts page's preview.
+    fn draw_character_preview(
+        &mut self,
+        ui: &mut Ui,
+        has_account: bool,
+        name: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+    ) {
+        if h <= 40.0 || w <= 40.0 {
+            return;
+        }
+        let fetched = if has_account {
+            crate::ha_launcher::skin_head::body_skin(name)
+        } else {
+            None
+        };
+        let key = format!("{}:{}", name, u8::from(fetched.is_some()));
+        let stale = !matches!(&self.dock_preview, Some((k, _, _, _)) if *k == key);
+        if stale {
+            let skin = fetched.unwrap_or_else(crate::ha_launcher::skin_head::steve_skin);
+            let img = crate::ha_launcher::skins::preview::render(
+                &skin,
+                None,
+                crate::ha_launcher::skins::Model::Classic,
+                crate::ha_launcher::skins::preview::Camera::default(),
+                [240, 300],
+            );
+            self.dock_preview = Some((key.clone(), img.width(), img.height(), img.into_raw()));
+        }
+        if let Some((_, iw, ih, raw)) = &self.dock_preview {
+            let mut dh = h.min(230.0).max(80.0);
+            let mut dw = dh * (*iw as f32 / *ih as f32);
+            if dw > w {
+                dw = w;
+                dh = dw * (*ih as f32 / *iw as f32);
+            }
+            ui.image(
+                &format!("dock-preview:{key}"),
+                *iw,
+                *ih,
+                raw,
+                x + (w - dw) * 0.5,
+                y + (h - dh) * 0.5,
+                dw,
+                dh,
+            );
+        }
+    }
+
+    /// Zalith's account manager: character preview and Add account on the left, the
+    /// account list (radio rows with refresh and a more menu) on the right.
+    fn draw_accounts_page(
+        &mut self,
+        ui: &mut Ui,
+        content_x: f32,
+        content_w: f32,
+        h: f32,
+        slide_y: f32,
+    ) {
+        let top_y = 62.0 + slide_y;
+        let bottom = h - 16.0;
+        let wide = content_w > 560.0;
+        let account_name = self
+            .login
+            .profile
+            .clone()
+            .unwrap_or_else(|| self.catalog.config.name.clone());
+        let has_account = self.login.selected_key.is_some();
+        let left_w = if wide { 300.0 } else { content_w };
+        let btn_h = 52.0;
+        let preview_top = top_y + 8.0;
+        let (preview_h, btn_y, list_y) = if wide {
+            let by = bottom - btn_h;
+            ((by - 12.0 - preview_top).max(0.0), by, top_y)
+        } else {
+            let by = preview_top + 150.0 + 12.0;
+            (150.0, by, by + btn_h + 12.0)
+        };
+        self.draw_character_preview(
+            ui,
+            has_account,
+            &account_name,
+            content_x,
+            preview_top,
+            left_w,
+            preview_h,
+        );
+        button(
+            ui,
+            &mut self.targets,
+            [content_x, btn_y, left_w, btn_h],
+            "Add account",
+            Action::AddAccount,
+            true,
+        );
+
+        let list_x = if wide {
+            content_x + left_w + 12.0
+        } else {
+            content_x
+        };
+        let list_w = content_w - (list_x - content_x);
+        let list_h = bottom - list_y;
+        ui.rounded(list_x, list_y, list_w, list_h, 20.0, my3_surface());
+        let inner_x = list_x + 12.0;
+        let inner_w = (list_w - 24.0).max(120.0);
+        let inner_top = list_y + 12.0;
+        let inner_bottom = bottom - 12.0;
+        let players = self.login.players.clone();
+        let row_h = 64.0;
+        let gap = 10.0;
+        let max_scroll =
+            ((players.len() as f32 * (row_h + gap)).max(0.0) - (inner_bottom - inner_top))
+                .max(0.0);
+        self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+        self.list_view = Some([inner_top, inner_bottom, max_scroll]);
+        if players.is_empty() {
+            ui.centered_fit(
+                Face::SemiBold,
+                15.0,
+                [inner_x, inner_top + 48.0, inner_w, 24.0],
+                my3_muted(),
+                "No accounts yet",
+            );
+            ui.centered_fit(
+                Face::Regular,
+                13.0,
+                [inner_x, inner_top + 76.0, inner_w, 20.0],
+                my3_muted(),
+                "Tap Add account to sign in or play offline",
+            );
+            return;
+        }
+        ui.set_clip(Some([
+            inner_x - 2.0,
+            inner_top,
+            inner_w + 4.0,
+            (inner_bottom - inner_top).max(1.0),
+        ]));
+        let mut popup: Option<([f32; 4], String)> = None;
+        for (i, player) in players.iter().enumerate() {
+            let ry = inner_top + i as f32 * (row_h + gap) - self.catalog.scroll;
+            if ry + row_h < inner_top || ry > inner_bottom {
+                continue;
+            }
+            let key = player.key();
+            let name = player.name().to_owned();
+            let selected = self.login.selected_key.as_deref() == Some(key.as_str());
+            ui.rounded(
+                inner_x,
+                ry,
+                inner_w,
+                row_h,
+                16.0,
+                if selected {
+                    my3_surface_high()
+                } else {
+                    my3_card_bg()
+                },
+            );
+            let radio = 22.0;
+            let rcy = ry + (row_h - radio) * 0.5;
+            ui.rounded(inner_x + 14.0, rcy, radio, radio, radio * 0.5, my3_surface());
+            ui.border(
+                inner_x + 14.0,
+                rcy,
+                radio,
+                radio,
+                radio * 0.5,
+                if selected {
+                    my3_accent()
+                } else {
+                    my3_border()
+                },
+            );
+            if selected {
+                ui.rounded(
+                    inner_x + 14.0 + radio * 0.28,
+                    rcy + radio * 0.28,
+                    radio * 0.44,
+                    radio * 0.44,
+                    radio * 0.22,
+                    my3_accent(),
+                );
+            }
+            ui.avatar_head_2d(inner_x + 48.0, ry + (row_h - 42.0) * 0.5, 42.0, &name);
+            let tx = inner_x + 48.0 + 42.0 + 12.0;
+            let text_w = (inner_w - (tx - inner_x) - 92.0).max(60.0);
+            let fitted_name = ui.fit_text(Face::SemiBold, 14.5, &name, text_w);
+            ui.text(Face::SemiBold, 14.5, tx, ry + 13.0, my3_text(), &fitted_name);
+            let detail = match player {
+                starling_account::Player::Account(a) => match a.provider {
+                    crate::ha_launcher::account::Provider::Ely => "Ely.by",
+                    crate::ha_launcher::account::Provider::Microsoft => "Microsoft account",
+                },
+                starling_account::Player::Offline(_) => "Offline profile",
+            };
+            ui.text(Face::Regular, 12.0, tx, ry + 38.0, my3_muted(), detail);
+            self.targets
+                .push(([inner_x, ry, inner_w, row_h], Action::SelectPlayer(PlayerKey::new(&key))));
+            if matches!(player, starling_account::Player::Account(_)) {
+                let rr = [inner_x + inner_w - 88.0, ry + (row_h - 36.0) * 0.5, 36.0, 36.0];
+                ui.icon(Icon::Refresh, rr[0] + 8.0, rr[1] + 8.0, 20.0, my3_text());
+                self.targets.push((rr, Action::RefreshPlayer(PlayerKey::new(&key))));
+            }
+            let mr = [inner_x + inner_w - 44.0, ry + (row_h - 36.0) * 0.5, 36.0, 36.0];
+            ui.icon(Icon::MoreVert, mr[0] + 8.0, mr[1] + 8.0, 20.0, my3_text());
+            self.targets
+                .push((mr, Action::AccountMenu(PlayerKey::new(&key))));
+            if self.login.menu_for.as_deref() == Some(key.as_str())
+                || self.login.confirm_delete.as_deref() == Some(key.as_str())
+            {
+                popup = Some(([inner_x, ry, inner_w, row_h], key.clone()));
+            }
+        }
+        ui.set_clip(None);
+
+        if let Some((row_rect, key)) = popup {
+            let confirming = self.login.confirm_delete.as_deref() == Some(key.as_str());
+            let name = players
+                .iter()
+                .find(|pl| pl.key() == key)
+                .map(|pl| pl.name().to_owned())
+                .unwrap_or_default();
+            // Outside tap closes (pushed before the popup items, so they win).
+            self.targets
+                .push(([list_x, list_y, list_w, list_h], Action::CloseAccountMenu));
+            if confirming {
+                let pw = 280.0;
+                let ph = 118.0;
+                let px = (row_rect[0] + row_rect[2] - pw - 8.0)
+                    .clamp(list_x + 8.0, (list_x + list_w - pw - 8.0).max(list_x + 8.0));
+                let mut py = row_rect[1] + row_rect[3] + 6.0;
+                if py + ph > inner_bottom {
+                    py = (row_rect[1] - ph - 6.0).max(inner_top);
+                }
+                ui.rounded(
+                    px + 3.0,
+                    py + 5.0,
+                    pw,
+                    ph,
+                    16.0,
+                    crate::ha_launcher::client::hud::rgba(0, 0, 0, 70),
+                );
+                ui.rounded(px, py, pw, ph, 16.0, my3_surface_high());
+                let title = ui.fit_text(
+                    Face::SemiBold,
+                    14.5,
+                    &format!("Delete {name}?"),
+                    pw - 32.0,
+                );
+                ui.text(Face::SemiBold, 14.5, px + 16.0, py + 14.0, my3_text(), &title);
+                ui.text(
+                    Face::Regular,
+                    12.0,
+                    px + 16.0,
+                    py + 38.0,
+                    my3_muted(),
+                    "This removes the account from this device.",
+                );
+                button(
+                    ui,
+                    &mut self.targets,
+                    [px + 16.0, py + ph - 48.0, 104.0, 36.0],
+                    "Cancel",
+                    Action::CloseAccountMenu,
+                    false,
+                );
+                button(
+                    ui,
+                    &mut self.targets,
+                    [px + pw - 120.0, py + ph - 48.0, 104.0, 36.0],
+                    "Delete",
+                    Action::DeletePlayer(PlayerKey::new(&key)),
+                    true,
+                );
+            } else {
+                let pw = 190.0;
+                let ph = 92.0;
+                let px = (row_rect[0] + row_rect[2] - pw - 8.0)
+                    .clamp(list_x + 8.0, (list_x + list_w - pw - 8.0).max(list_x + 8.0));
+                let mut py = row_rect[1] + row_rect[3] + 6.0;
+                if py + ph > inner_bottom {
+                    py = (row_rect[1] - ph - 6.0).max(inner_top);
+                }
+                ui.rounded(
+                    px + 3.0,
+                    py + 5.0,
+                    pw,
+                    ph,
+                    16.0,
+                    crate::ha_launcher::client::hud::rgba(0, 0, 0, 70),
+                );
+                ui.rounded(px, py, pw, ph, 16.0, my3_surface_high());
+                let items: [(Icon, &str, Action); 2] = [
+                    (Icon::Copy, "Copy UUID", Action::CopyPlayerUuid(PlayerKey::new(&key))),
+                    (Icon::Trash, "Delete", Action::ConfirmDeletePlayer(PlayerKey::new(&key))),
+                ];
+                for (i, (icon, label, action)) in items.into_iter().enumerate() {
+                    let iy = py + 8.0 + i as f32 * 40.0;
+                    ui.icon(icon, px + 14.0, iy + 10.0, 20.0, my3_text());
+                    ui.text(Face::Medium, 14.0, px + 44.0, iy + 11.0, my3_text(), label);
+                    self.targets.push(([px, iy, pw, 40.0], action));
+                }
+            }
+        }
+    }
+
     fn draw_settings_page(
         &mut self,
         ui: &mut Ui,
@@ -3804,7 +4364,7 @@ impl Launcher {
                 "Settings",
             );
 
-            let cards: [(Icon, &str, &str, Action); 6] = [
+            let cards: [(Icon, &str, &str, Action); 5] = [
                 (
                     Icon::Monitor,
                     "Video Settings",
@@ -3812,16 +4372,16 @@ impl Launcher {
                     Action::SettingsCat(SettingsCategory::Video),
                 ),
                 (
-                    Icon::Gear,
-                    "Launcher Settings",
-                    "Theme customization, profiles, DPI scale & preferences",
-                    Action::SettingsCat(SettingsCategory::Launcher),
-                ),
-                (
                     Icon::Gamepad,
                     "Controls",
-                    "HUD touch layout, buttons, sensitivity and profiles",
+                    "HUD touch layout, buttons and sensitivity",
                     Action::SettingsCat(SettingsCategory::Controls),
+                ),
+                (
+                    Icon::Gear,
+                    "Launcher Settings",
+                    "Theme customization, DPI scale & preferences",
+                    Action::SettingsCat(SettingsCategory::Launcher),
                 ),
                 (
                     Icon::Flask,
@@ -3835,63 +4395,49 @@ impl Launcher {
                     "Logs, device info and troubleshooting",
                     Action::SettingsCat(SettingsCategory::Diagnostics),
                 ),
-                (
-                    Icon::MicrosoftGrid,
-                    "Account",
-                    "Microsoft and Xbox sign-in",
-                    Action::Account,
-                ),
             ];
 
-            let grid_top = 98.0 + slide_y;
-            let gap_x = 14.0;
-            let gap_y = 12.0;
-            let cols = if compact { 1 } else { 2 };
-            let card_w = if cols == 2 {
-                (content_w - gap_x) * 0.5
-            } else {
-                content_w
-            };
-            let card_h = ((h - grid_top - 52.0 - gap_y * 2.0) / 3.0).clamp(68.0, 92.0);
+            // One grouped tonal card of rows (Zalith's settings shape): icon in a tonal
+            // circle, title + subtitle, chevron. No borders, no inner dividers.
+            let rows_top = 96.0 + slide_y;
+            let gap = 4.0;
+            let row_h = (((h - 52.0 - rows_top - 16.0) - gap * 4.0) / 5.0).clamp(44.0, 56.0);
+            let group_w = content_w.min(760.0);
+            let group_x = content_x + ((content_w - group_w) * 0.5).max(0.0);
+            let group_h = 16.0 + 5.0 * row_h + 4.0 * gap;
+            ui.rounded(group_x, rows_top, group_w, group_h, 20.0, my3_surface());
 
             for (idx, (icon, title, subtitle, action)) in cards.into_iter().enumerate() {
-                let col = idx % cols;
-                let row = idx / cols;
-                let cx = content_x + col as f32 * (card_w + gap_x);
-                let cy = grid_top + row as f32 * (card_h + gap_y);
-                let rect = [cx, cy, card_w, card_h];
-
-                ui.rounded(cx, cy, card_w, card_h, 16.0, my3_card_bg());
-                ui.border(cx, cy, card_w, card_h, 16.0, my3_card_border());
-
-                // Left vector icon + vertical divider line matching 45062.jpg
-                let icon_size = 20.0;
+                let ry = rows_top + 8.0 + idx as f32 * (row_h + gap);
+                let rx = group_x + 8.0;
+                let rw = group_w - 16.0;
+                let rect = [rx, ry, rw, row_h];
+                ui.rounded(rx, ry, rw, row_h, 14.0, my3_card_bg());
+                let circle = 36.0;
+                ui.rounded(
+                    rx + 10.0,
+                    ry + (row_h - circle) * 0.5,
+                    circle,
+                    circle,
+                    circle * 0.5,
+                    my3_surface_high(),
+                );
                 ui.icon(
                     icon,
-                    cx + 20.0,
-                    cy + (card_h - icon_size) * 0.5,
-                    icon_size,
+                    rx + 10.0 + (circle - 20.0) * 0.5,
+                    ry + (row_h - 20.0) * 0.5,
+                    20.0,
                     my3_accent(),
                 );
-                ui.rounded(
-                    cx + 54.0,
-                    cy + card_h * 0.26,
-                    1.5,
-                    card_h * 0.48,
-                    0.75,
-                    my3_border(),
-                );
-
-                let text_x = cx + 68.0;
-                let text_max = (card_w - 82.0).max(60.0);
-                let fitted_title = ui.fit_text(Face::SemiBold, 15.5, title, text_max);
+                let text_x = rx + 58.0;
+                let text_max = (rw - 104.0).max(60.0);
+                let fitted_title = ui.fit_text(Face::SemiBold, 15.0, title, text_max);
                 let fitted_sub = ui.fit_text(Face::Regular, 12.5, subtitle, text_max);
-                let text_block_y = cy + (card_h - 40.0) * 0.5;
                 ui.text(
                     Face::SemiBold,
-                    15.5,
+                    15.0,
                     text_x,
-                    text_block_y,
+                    ry + (row_h - 40.0) * 0.5,
                     my3_text(),
                     &fitted_title,
                 );
@@ -3899,51 +4445,25 @@ impl Launcher {
                     Face::Regular,
                     12.5,
                     text_x,
-                    text_block_y + 22.0,
+                    ry + (row_h - 40.0) * 0.5 + 21.0,
                     my3_muted(),
                     &fitted_sub,
                 );
-
+                ui.icon(
+                    Icon::ArrowRight,
+                    rx + rw - 32.0,
+                    ry + (row_h - 17.0) * 0.5,
+                    17.0,
+                    my3_muted(),
+                );
                 self.list_targets.push((rect, action));
                 self.targets.push((rect, action));
             }
             return;
         }
 
-        // Sub-category Header Bar with hierarchical Back button
-        let header_y = 60.0 + slide_y;
-        let back_cat = if cat == SettingsCategory::Theme {
-            SettingsCategory::Launcher
-        } else {
-            SettingsCategory::Overview
-        };
-        button(
-            ui,
-            &mut self.targets,
-            [content_x, header_y, 88.0, 32.0],
-            "← Back",
-            Action::SettingsCat(back_cat),
-            false,
-        );
-        let fitted_cat = ui.fit_text(
-            Face::SemiBold,
-            18.5,
-            cat.title(),
-            (content_w - 104.0).max(80.0),
-        );
-        ui.text(
-            Face::SemiBold,
-            18.5,
-            content_x + 100.0,
-            header_y + 3.0,
-            my3_text(),
-            &fitted_cat,
-        );
-
-        let list_top = 102.0 + slide_y;
+        let list_top = 62.0 + slide_y;
         let list_bottom = h - 42.0;
-        let card_h = 58.0;
-        let step_y = 66.0;
 
         let game_home = self.catalog.config.game_home(&self.home);
         let opts =
@@ -3977,16 +4497,11 @@ impl Launcher {
                 } else {
                     format!("{} FPS ›", opts.max_fps)
                 };
-                let clouds_str = match opts.clouds.as_str() {
-                    "false" => "Off ›",
-                    "fast" => "Fast ›",
-                    _ => "Fancy ›",
-                };
                 let game_anim_off = c.disable_game_animations || touch_cfg.disable_game_animations;
 
                 let mut rows = vec![
                     (
-                        "DISPLAY, RESOLUTION & RENDERER PIPELINE",
+                        "Display",
                         "Hardware GPU backend, 3D resolution scale, refresh rate & display geometry",
                         SettingControl::SectionHeader(c.renderer.label(), Icon::Monitor),
                     ),
@@ -4026,7 +4541,7 @@ impl Launcher {
                         SettingControl::Toggle(c.screen.immersive, Action::Immersive),
                     ),
                     (
-                        "IN-GAME GRAPHICS, DISTANCES & MOTION",
+                        "Performance",
                         "Chunk visibility, simulation radius, FOV, framerate & animation controls",
                         SettingControl::SectionHeader("Minecraft Video", Icon::Shaders),
                     ),
@@ -4089,10 +4604,9 @@ impl Launcher {
                 let values = display_settings::values(&opts);
                 rows.splice(5..5, display_settings::rows(&opts, &values));
                 let max_scroll =
-                    (rows.len() as f32 * step_y + extra_ime - (list_bottom - list_top)).max(0.0);
+                    (settings_rows_height(&rows) + extra_ime - (list_bottom - list_top)).max(0.0);
                 self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
                 self.list_view = Some([list_top, list_bottom, max_scroll]);
-                let _ = clouds_str;
 
                 ui.set_clip(Some([
                     content_x - 2.0,
@@ -4100,47 +4614,26 @@ impl Launcher {
                     content_w + 4.0,
                     (list_bottom - list_top).max(1.0),
                 ]));
-                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
-                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
-                    if y + card_h < list_top || y > list_bottom {
-                        continue;
-                    }
-                    draw_setting_card(
-                        ui,
-                        &mut self.targets,
-                        &mut self.list_targets,
-                        content_x,
-                        y,
-                        content_w,
-                        card_h,
-                        title,
-                        sub,
-                        ctrl,
-                    );
-                }
+                draw_settings_rows(
+                    ui,
+                    &mut self.targets,
+                    &mut self.list_targets,
+                    content_x,
+                    content_w,
+                    list_top,
+                    list_bottom,
+                    list_top,
+                    self.catalog.scroll,
+                    &rows,
+                );
                 ui.set_clip(None);
             }
             SettingsCategory::Launcher => {
                 let c = &self.catalog.config;
-                let count = 13;
                 let extra_ime = if ime_top_dp.is_some() { 180.0 } else { 0.0 };
-                let max_scroll =
-                    (count as f32 * step_y + extra_ime - (list_bottom - list_top)).max(0.0);
-                if self.catalog.editing == Some("server")
-                    && let Some(ime_y) = ime_top_dp
-                {
-                    let server_y = list_top + 11.0 * step_y - self.catalog.scroll;
-                    if server_y + card_h > ime_y - 12.0 {
-                        self.catalog.scroll = (list_top + 11.0 * step_y + card_h - (ime_y - 16.0))
-                            .clamp(0.0, max_scroll);
-                    }
-                }
-                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-                self.list_view = Some([list_top, list_bottom, max_scroll]);
 
                 let theme_str = format!("{} ›", c.theme.preset.label());
                 let ui_scale_str = format!("{} v", c.ui_scale_label());
-                let profile_str = format!("Profile {} v", c.profile + 1);
                 let input_str = format!("{} v", c.input_host.label());
                 let worker_str = if c.worker_limit == 0 {
                     "Auto (Big.LITTLE Safe) v".to_owned()
@@ -4159,20 +4652,11 @@ impl Launcher {
                 };
                 let game_anim_off = c.disable_game_animations || touch_cfg.disable_game_animations;
 
-                let rows: [(&str, &str, SettingControl<'_>); 13] = [
+                let rows: [(&str, &str, SettingControl<'_>); 11] = [
                     (
-                        "APPEARANCE, DPI SCALING & MOTION",
+                        "Appearance",
                         "Material 3 Expressive theme studio, adaptive phone DPI scaling & animation toggles",
                         SettingControl::SectionHeader(c.theme.preset.label(), Icon::Settings),
-                    ),
-                    (
-                        "Theme",
-                        "Preset themes, custom solid/accent colors, multi-stop gradients & light/dark mode",
-                        SettingControl::Button(
-                            &theme_str,
-                            Action::SettingsCat(SettingsCategory::Theme),
-                            true,
-                        ),
                     ),
                     (
                         "Launcher UI scale (Phone DPI)",
@@ -4193,14 +4677,9 @@ impl Launcher {
                         SettingControl::Toggle(game_anim_off, Action::ToggleGameAnimations),
                     ),
                     (
-                        "PROFILES, WORKER THREADS & STORAGE",
-                        "Isolated game profiles, CPU worker threads, RAM cache & direct server launch",
-                        SettingControl::SectionHeader(&profile_str, Icon::Folder),
-                    ),
-                    (
-                        "Active game profile",
-                        "Each profile isolates its own worlds, mods and options",
-                        SettingControl::Button(&profile_str, Action::Profile, false),
+                        "Performance",
+                        "CPU worker threads, RAM cache, input host & direct server launch",
+                        SettingControl::SectionHeader("Engine", Icon::Folder),
                     ),
                     (
                         "Open directly in the game",
@@ -4240,30 +4719,40 @@ impl Launcher {
                     ),
                 ];
 
+                let max_scroll =
+                    (settings_rows_height(&rows) + extra_ime - (list_bottom - list_top)).max(0.0);
+                if self.catalog.editing == Some("server")
+                    && let Some(ime_y) = ime_top_dp
+                {
+                    let server_y = list_top + settings_row_top(&rows, 10) - self.catalog.scroll;
+                    if server_y + SETTINGS_ROW_H > ime_y - 12.0 {
+                        self.catalog.scroll =
+                            (list_top + settings_row_top(&rows, 10) + SETTINGS_ROW_H
+                                - (ime_y - 16.0))
+                                .clamp(0.0, max_scroll);
+                    }
+                }
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
                 ui.set_clip(Some([
                     content_x - 2.0,
                     list_top,
                     content_w + 4.0,
                     (list_bottom - list_top).max(1.0),
                 ]));
-                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
-                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
-                    if y + card_h < list_top || y > list_bottom {
-                        continue;
-                    }
-                    draw_setting_card(
-                        ui,
-                        &mut self.targets,
-                        &mut self.list_targets,
-                        content_x,
-                        y,
-                        content_w,
-                        card_h,
-                        title,
-                        sub,
-                        ctrl,
-                    );
-                }
+                draw_settings_rows(
+                    ui,
+                    &mut self.targets,
+                    &mut self.list_targets,
+                    content_x,
+                    content_w,
+                    list_top,
+                    list_bottom,
+                    list_top,
+                    self.catalog.scroll,
+                    &rows,
+                );
                 ui.set_clip(None);
             }
             SettingsCategory::Theme => {
@@ -4274,19 +4763,36 @@ impl Launcher {
                 };
                 let theme_cfg = self.catalog.config.theme.clone();
                 let resolved = theme_cfg.resolve();
-                let total_h = if theme_cfg.background_mode == BackgroundMode::Gradient {
-                    690.0
-                } else {
-                    580.0
-                };
+                let label_h = 34.0;
+                let block_gap = 12.0;
+                let prev_h = 96.0;
+                let appearance_h = 38.0;
+                let p_gap = 8.0;
+                let p_h = 54.0;
+                let p_cols = if compact { 2 } else { 4 };
+                let p_rows = ThemePreset::ALL.len().div_ceil(p_cols);
+                let presets_h = p_rows as f32 * (p_h + p_gap) - p_gap;
+                let accent_y = label_h
+                    + prev_h
+                    + block_gap
+                    + label_h
+                    + appearance_h
+                    + block_gap
+                    + label_h
+                    + presets_h
+                    + block_gap
+                    + label_h;
+                let bg_y = accent_y + 50.0 + block_gap + label_h;
+                let grad_stops_y = bg_y + 50.0 + block_gap + label_h + 36.0 + 8.0;
+                let total_h = grad_stops_y + 50.0 + 8.0 + 38.0 + block_gap;
                 let extra_ime = if ime_top_dp.is_some() { 200.0 } else { 0.0 };
                 let max_scroll = (total_h + extra_ime - (list_bottom - list_top)).max(0.0);
                 if let Some(ime_y) = ime_top_dp {
                     let target_row_y = match self.catalog.editing {
-                        Some("theme_accent") => Some(list_top + 320.0),
-                        Some("theme_bg" | "theme_surface") => Some(list_top + 404.0),
+                        Some("theme_accent") => Some(list_top + accent_y),
+                        Some("theme_bg" | "theme_surface") => Some(list_top + bg_y),
                         Some("theme_grad_start" | "theme_grad_mid" | "theme_grad_end") => {
-                            Some(list_top + 532.0)
+                            Some(list_top + grad_stops_y)
                         }
                         _ => None,
                     };
@@ -4310,12 +4816,13 @@ impl Launcher {
                 let mut cy = list_top - self.catalog.scroll;
 
                 // 1. Live Interactive Theme Preview Card (with smooth pulse on change)
+                settings_group_label(ui, content_x, cy, "Live preview");
+                cy += label_h;
                 let pulse = 0.985 + 0.015 * self.anim.theme_pulse;
-                let prev_h = 96.0;
                 let pw = content_w * pulse;
                 let px = content_x + (content_w - pw) * 0.5;
                 if cy + prev_h >= list_top && cy <= list_bottom {
-                    ui.rounded(px, cy, pw, prev_h, 16.0, resolved.surface);
+                    ui.rounded(px, cy, pw, prev_h, 20.0, my3_surface());
                     ui.clipped([px + 2.0, cy + 2.0, pw - 4.0, prev_h - 4.0], |ui| {
                         ui.draw_theme_background(
                             px + 2.0,
@@ -4325,14 +4832,12 @@ impl Launcher {
                             &resolved,
                         );
                     });
-                    ui.stroke_rounded(px, cy, pw, prev_h, 16.0, 1.5, resolved.accent);
 
                     // Mini surface card inside Live Preview
                     let inner_w = (pw - 28.0).max(160.0);
                     let inner_x = px + 14.0;
                     let inner_y = cy + 12.0;
                     ui.rounded(inner_x, inner_y, inner_w, 72.0, 12.0, resolved.surface);
-                    ui.border(inner_x, inner_y, inner_w, 72.0, 12.0, resolved.border);
                     ui.rounded(
                         inner_x + 12.0,
                         inner_y + 12.0,
@@ -4399,10 +4904,12 @@ impl Launcher {
                     );
                     self.list_targets.push((reset_r, Action::ResetTheme));
                 }
-                cy += prev_h + 14.0;
+                cy += prev_h + block_gap;
 
                 // 2. Appearance Mode (Dark Mode vs Light Mode) & Background Mode (Solid vs Gradient)
-                if cy + 44.0 >= list_top && cy <= list_bottom {
+                settings_group_label(ui, content_x, cy, "Appearance");
+                cy += label_h;
+                if cy + appearance_h >= list_top && cy <= list_bottom {
                     let half = (content_w - 10.0) * 0.5;
                     let quarter = (half - 6.0) * 0.5;
                     for (i, (lbl, mode, active)) in [
@@ -4457,23 +4964,12 @@ impl Launcher {
                             .push((r, Action::SetThemeBackgroundMode(bmode)));
                     }
                 }
-                cy += 50.0;
+                cy += appearance_h + block_gap;
 
                 // 3. Preset Themes Grid (8 Presets: 2 rows x 4 columns on wide, or 4 rows x 2 columns on compact)
-                ui.text(
-                    Face::SemiBold,
-                    12.5,
-                    content_x,
-                    cy,
-                    my3_accent(),
-                    "PRESET THEMES",
-                );
-                cy += 22.0;
-                let p_cols = if compact { 2 } else { 4 };
-                let p_gap = 8.0;
+                settings_group_label(ui, content_x, cy, "Theme presets");
+                cy += label_h;
                 let p_w = (content_w - p_gap * (p_cols as f32 - 1.0)) / p_cols as f32;
-                let p_h = 54.0;
-                let p_rows = ThemePreset::ALL.len().div_ceil(p_cols);
                 for (idx, preset) in ThemePreset::ALL.into_iter().enumerate() {
                     let col = idx % p_cols;
                     let row = idx / p_cols;
@@ -4489,24 +4985,11 @@ impl Launcher {
                             ry,
                             p_w,
                             p_h,
-                            12.0,
+                            16.0,
                             if active {
                                 my3_nav_active()
                             } else {
                                 my3_card_bg()
-                            },
-                        );
-                        ui.stroke_rounded(
-                            rx,
-                            ry,
-                            p_w,
-                            p_h,
-                            12.0,
-                            if active { 1.8 } else { 1.0 },
-                            if active {
-                                my3_accent()
-                            } else {
-                                my3_card_border()
                             },
                         );
                         let (p_bg, _, p_acc, _, _, _, _) = preset.palette_rgb();
@@ -4552,21 +5035,13 @@ impl Launcher {
                         }
                     }
                 }
-                cy += p_rows as f32 * (p_h + p_gap) + 8.0;
+                cy += presets_h + block_gap;
 
                 // 4. Custom Accent Color Swatches + Hex Input
-                ui.text(
-                    Face::SemiBold,
-                    12.5,
-                    content_x,
-                    cy,
-                    my3_accent(),
-                    "CUSTOM ACCENT COLOR",
-                );
-                cy += 22.0;
+                settings_group_label(ui, content_x, cy, "Accent color");
+                cy += label_h;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.border(content_x, cy, content_w, 50.0, 12.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 16.0, my3_surface());
                     let sw_size = 30.0;
                     let sw_gap = 8.0;
                     for (i, (rgb, hex_str, _name)) in THEME_ACCENT_SWATCHES.into_iter().enumerate()
@@ -4610,21 +5085,13 @@ impl Launcher {
                     self.list_targets
                         .push((hex_btn_r, Action::Field("theme_accent")));
                 }
-                cy += 62.0;
+                cy += 50.0 + block_gap;
 
                 // 5. Custom Background & Surface Colors
-                ui.text(
-                    Face::SemiBold,
-                    12.5,
-                    content_x,
-                    cy,
-                    my3_accent(),
-                    "CUSTOM SOLID BACKGROUND & SURFACE COLORS",
-                );
-                cy += 22.0;
+                settings_group_label(ui, content_x, cy, "Background & surface");
+                cy += label_h;
                 if cy + 52.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.border(content_x, cy, content_w, 50.0, 12.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 16.0, my3_surface());
                     let bg_swatches = if resolved.is_light {
                         THEME_BG_SWATCHES_LIGHT
                     } else {
@@ -4686,18 +5153,11 @@ impl Launcher {
                     self.list_targets
                         .push((surf_hex_r, Action::Field("theme_surface")));
                 }
-                cy += 62.0;
+                cy += 50.0 + block_gap;
 
                 // 6. Custom Gradient Direction & Color Stops
-                ui.text(
-                    Face::SemiBold,
-                    12.5,
-                    content_x,
-                    cy,
-                    my3_accent(),
-                    "CUSTOM GRADIENT DIRECTION & COLOR STOPS",
-                );
-                cy += 22.0;
+                settings_group_label(ui, content_x, cy, "Gradient");
+                cy += label_h;
                 if cy + 44.0 >= list_top && cy <= list_bottom {
                     let dir_w = (content_w - 18.0) * 0.25;
                     for (i, dir) in GradientDirection::ALL.into_iter().enumerate() {
@@ -4714,11 +5174,10 @@ impl Launcher {
                             .push((r, Action::SetGradientDirection(dir)));
                     }
                 }
-                cy += 44.0;
+                cy += 36.0 + 8.0;
 
                 if cy + 54.0 >= list_top && cy <= list_bottom {
-                    ui.rounded(content_x, cy, content_w, 50.0, 12.0, my3_card_bg());
-                    ui.border(content_x, cy, content_w, 50.0, 12.0, my3_card_border());
+                    ui.rounded(content_x, cy, content_w, 50.0, 16.0, my3_surface());
                     let stop_w = ((content_w - 36.0) / 3.0).max(80.0);
                     for (i, (lbl, hex_val, field_name)) in [
                         (
@@ -4760,7 +5219,7 @@ impl Launcher {
                         self.list_targets.push((r, Action::Field(field_name)));
                     }
                 }
-                cy += 58.0;
+                cy += 50.0 + 8.0;
 
                 if cy + 44.0 >= list_top && cy <= list_bottom {
                     let half = (content_w - 8.0) * 0.5;
@@ -4800,11 +5259,6 @@ impl Launcher {
                 ui.set_clip(None);
             }
             SettingsCategory::Controls => {
-                let count = 26;
-                let max_scroll = (74.0 + count as f32 * step_y - (list_bottom - list_top)).max(0.0);
-                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-                self.list_view = Some([list_top, list_bottom, max_scroll]);
-
                 let style = touch_cfg.control_style;
                 let is_mcpe = style == crate::ha_launcher::client::touch::ControlStyle::Mcpe;
                 let is_goy = style == crate::ha_launcher::client::touch::ControlStyle::GoyControl;
@@ -4887,7 +5341,7 @@ impl Launcher {
 
                 let rows: [(&str, &str, SettingControl<'_>); 27] = [
                     (
-                        "LAYOUT EDITOR & PRESET PROFILES",
+                        "Layout",
                         "Visual HUD canvas editor, multi-profile switcher, duplication & JSON export",
                         SettingControl::SectionHeader(sys_name, Icon::MenuEquals),
                     ),
@@ -4945,7 +5399,7 @@ impl Launcher {
                         SettingControl::Button("Export JSON", Action::ExportControlProfile, false),
                     ),
                     (
-                        "CAMERA LOOK & AIMING SENSITIVITY",
+                        "Camera",
                         "Touch swipe responsiveness, 3D look multiplier, Y-axis inversion & crosshair mode",
                         SettingControl::SectionHeader("CAMERA", Icon::Shaders),
                     ),
@@ -4980,7 +5434,7 @@ impl Launcher {
                         SettingControl::Toggle(touch_cfg.crosshair(), Action::ToggleSplitControls),
                     ),
                     (
-                        "MOVEMENT, HUD SCALE & ERGONOMICS",
+                        "Ergonomics",
                         "On-screen button scale, thumbstick vs D-Pad, active touch zone & haptics",
                         SettingControl::SectionHeader("ERGONOMICS", Icon::Settings),
                     ),
@@ -5046,7 +5500,7 @@ impl Launcher {
                         SettingControl::Toggle(touch_cfg.vibrate, Action::ToggleTouchVibrate),
                     ),
                     (
-                        "VIRTUAL MOUSE & GYROSCOPE MOTION",
+                        "Pointer & gyro",
                         "Windows 11 menu cursor scaling and motion-assisted gyroscope aiming",
                         SettingControl::SectionHeader("POINTER & GYRO", Icon::Play),
                     ),
@@ -5084,6 +5538,11 @@ impl Launcher {
                         },
                     ),
                 ];
+
+                let max_scroll =
+                    (74.0 + settings_rows_height(&rows) - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
 
                 ui.set_clip(Some([
                     content_x - 2.0,
@@ -5130,28 +5589,13 @@ impl Launcher {
                             picker_y,
                             half_w,
                             66.0,
-                            18.0,
+                            20.0,
                             if selected {
-                                my3_surface()
+                                my3_nav_active()
                             } else {
                                 my3_card_bg()
                             },
                         );
-                        ui.border(
-                            rx,
-                            picker_y,
-                            half_w,
-                            66.0,
-                            18.0,
-                            if selected {
-                                my3_accent()
-                            } else {
-                                my3_card_border()
-                            },
-                        );
-                        if selected {
-                            ui.rounded(rx + 4.0, picker_y + 12.0, 4.0, 42.0, 2.0, my3_accent());
-                        }
                         let rad_x = rx + 16.0;
                         let rad_y = picker_y + 23.0;
                         ui.stroke_rounded(
@@ -5211,48 +5655,28 @@ impl Launcher {
                     }
                 }
 
-                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
-                    let y = list_top + 74.0 + i as f32 * step_y - self.catalog.scroll;
-                    if y + card_h < list_top || y > list_bottom {
-                        continue;
-                    }
-                    draw_setting_card(
-                        ui,
-                        &mut self.targets,
-                        &mut self.list_targets,
-                        content_x,
-                        y,
-                        content_w,
-                        card_h,
-                        title,
-                        sub,
-                        ctrl,
-                    );
-                }
+                draw_settings_rows(
+                    ui,
+                    &mut self.targets,
+                    &mut self.list_targets,
+                    content_x,
+                    content_w,
+                    list_top,
+                    list_bottom,
+                    list_top + 74.0,
+                    self.catalog.scroll,
+                    &rows,
+                );
                 ui.set_clip(None);
             }
             SettingsCategory::Experimental => {
                 let c = &self.catalog.config;
-                let count = 10;
-                let max_scroll = (count as f32 * step_y - (list_bottom - list_top)).max(0.0);
-                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-                self.list_view = Some([list_top, list_bottom, max_scroll]);
-
-                let active_mode_badge = if c.super_perf_mode {
-                    "Super Perf Active"
-                } else if c.battery_perf_mode {
-                    "Battery Saver Active"
-                } else if c.max_fps_mode {
-                    "260 FPS Uncapped"
-                } else {
-                    "Balanced Default"
-                };
 
                 let rows: [(&str, &str, SettingControl<'_>); 10] = [
                     (
-                        "PERFORMANCE PROFILES & GPU PIPELINE",
+                        "Performance",
                         "Hardware-tuned presets for Mali-G52 / Adreno GPUs and high-refresh displays",
-                        SettingControl::SectionHeader(active_mode_badge, Icon::Flask),
+                        SettingControl::SectionHeader("Performance modes", Icon::Flask),
                     ),
                     (
                         "Super Performance Mode",
@@ -5270,9 +5694,9 @@ impl Launcher {
                         SettingControl::Toggle(c.max_fps_mode, Action::ToggleMaxFpsMode),
                     ),
                     (
-                        "LOW-LATENCY INPUT, STREAMING & SCHEDULER",
+                        "Engine tuning",
                         "Direct touch dispatch, 4 MiB chunk upload budget boost & Android ADPF thermal hints",
-                        SettingControl::SectionHeader("Engine Tuning", Icon::Gear),
+                        SettingControl::SectionHeader("Engine tuning", Icon::Gear),
                     ),
                     (
                         "Zero-Latency Touch Pipeline",
@@ -5310,51 +5734,38 @@ impl Launcher {
                     ),
                 ];
 
+                let max_scroll = (settings_rows_height(&rows) - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
                 ui.set_clip(Some([
                     content_x - 2.0,
                     list_top,
                     content_w + 4.0,
                     (list_bottom - list_top).max(1.0),
                 ]));
-                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
-                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
-                    if y + card_h < list_top || y > list_bottom {
-                        continue;
-                    }
-                    draw_setting_card(
-                        ui,
-                        &mut self.targets,
-                        &mut self.list_targets,
-                        content_x,
-                        y,
-                        content_w,
-                        card_h,
-                        title,
-                        sub,
-                        ctrl,
-                    );
-                }
+                draw_settings_rows(
+                    ui,
+                    &mut self.targets,
+                    &mut self.list_targets,
+                    content_x,
+                    content_w,
+                    list_top,
+                    list_bottom,
+                    list_top,
+                    self.catalog.scroll,
+                    &rows,
+                );
                 ui.set_clip(None);
             }
             SettingsCategory::Diagnostics => {
                 let c = &self.catalog.config;
-                let count = 7;
-                let max_scroll = (count as f32 * step_y - (list_bottom - list_top)).max(0.0);
-                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
-                self.list_view = Some([list_top, list_bottom, max_scroll]);
-
-                let has_err = self.home.join("android-error.txt").is_file();
-                let health_badge = if has_err {
-                    "Crash Log Recorded"
-                } else {
-                    "Runtime Healthy"
-                };
 
                 let rows: [(&str, &str, SettingControl<'_>); 7] = [
                     (
-                        "RUNTIME HEALTH & CRASH DIAGNOSTICS",
+                        "Runtime health",
                         "Live engine summary, shader/Vulkan health check, crash logs & ZIP bundle export",
-                        SettingControl::SectionHeader(health_badge, Icon::Terminal),
+                        SettingControl::SectionHeader("Runtime health", Icon::Terminal),
                     ),
                     (
                         "Inspect logs & device summary",
@@ -5367,9 +5778,9 @@ impl Launcher {
                         SettingControl::Button("Export ZIP", Action::ExportDiagnostics, false),
                     ),
                     (
-                        "FRAME TELEMETRY & WORLD STORAGE",
-                        "JSONL frame-time recorder and direct access to profile world saves",
-                        SettingControl::SectionHeader("Telemetry & Saves", Icon::Folder),
+                        "Telemetry & saves",
+                        "JSONL frame-time recorder and direct access to world saves",
+                        SettingControl::SectionHeader("Telemetry & saves", Icon::Folder),
                     ),
                     (
                         "Record gameplay performance",
@@ -5388,34 +5799,32 @@ impl Launcher {
                     ),
                 ];
 
+                let max_scroll = (settings_rows_height(&rows) - (list_bottom - list_top)).max(0.0);
+                self.catalog.scroll = self.catalog.scroll.clamp(0.0, max_scroll);
+                self.list_view = Some([list_top, list_bottom, max_scroll]);
+
                 ui.set_clip(Some([
                     content_x - 2.0,
                     list_top,
                     content_w + 4.0,
                     (list_bottom - list_top).max(1.0),
                 ]));
-                for (i, (title, sub, ctrl)) in rows.into_iter().enumerate() {
-                    let y = list_top + i as f32 * step_y - self.catalog.scroll;
-                    if y + card_h < list_top || y > list_bottom {
-                        continue;
-                    }
-                    draw_setting_card(
-                        ui,
-                        &mut self.targets,
-                        &mut self.list_targets,
-                        content_x,
-                        y,
-                        content_w,
-                        card_h,
-                        title,
-                        sub,
-                        ctrl,
-                    );
-                }
+                draw_settings_rows(
+                    ui,
+                    &mut self.targets,
+                    &mut self.list_targets,
+                    content_x,
+                    content_w,
+                    list_top,
+                    list_bottom,
+                    list_top,
+                    self.catalog.scroll,
+                    &rows,
+                );
                 ui.set_clip(None);
             }
             // Not reachable from the category grid yet.
-            SettingsCategory::Overview | SettingsCategory::Account => {}
+            SettingsCategory::Overview => {}
         }
     }
 
@@ -5424,11 +5833,12 @@ impl Launcher {
             return Ok(());
         };
         let mut b = HudBatch::scratch([r.config.width, r.config.height]);
-        let ui = Ui::mobile(&gui.atlas, &mut b, (0.0, 0.0));
+        let mut ui = Ui::mobile(&gui.atlas, &mut b, (0.0, 0.0));
+        ui.avoid_cutout(safe_insets_px());
         let p = self.focus.and_then(|index| self.targets.get(index)).map_or(
             [
-                self.cursor.0 as f32 / ui.density,
-                self.cursor.1 as f32 / ui.density,
+                self.cursor.0 as f32 / ui.density - ui.ox,
+                self.cursor.1 as f32 / ui.density - ui.oy,
             ],
             |([x, y, w, h], _)| [x + w / 2.0, y + h / 2.0],
         );
@@ -5439,7 +5849,7 @@ impl Launcher {
             .find(|([x, y, w, h], _)| {
                 (*x..*x + *w).contains(&p[0]) && (*y..*y + *h).contains(&p[1])
             })
-            .map(|(_, a)| *a);
+            .map(|(_, a)| a.clone());
         if crate::ha_launcher::documents::busy() {
             return Ok(());
         }
@@ -5456,7 +5866,6 @@ impl Launcher {
         {
             return Ok(());
         }
-        self.feedback = action.map(|action| (action, std::time::Instant::now()));
         self.focus = None;
         if action.is_some() && crate::ha_launcher::client::official_install::ready(&self.home) {
             let audio = self.audio.get_or_insert_with(|| {
@@ -6115,34 +6524,108 @@ impl Launcher {
                 self.login.ely = false;
             }
             Some(Action::SavedPage(next)) => {
-                if next && self.login.account_offset + 3 < self.login.saved_accounts.len() {
-                    self.login.account_offset += 3;
+                if next && self.login.account_offset + 5 < self.login.players.len() {
+                    self.login.account_offset += 5;
                 } else if !next {
-                    self.login.account_offset = self.login.account_offset.saturating_sub(3);
+                    self.login.account_offset = self.login.account_offset.saturating_sub(5);
                 }
             }
-            Some(Action::SelectAccount(index)) => {
-                let mut accounts = crate::ha_launcher::account::Accounts::load();
-                if let Some(account) = self.login.saved_accounts.get(index)
-                    && accounts.accounts.iter().any(|a| a.key() == account.key())
-                {
-                    accounts.selected = Some(account.key());
-                    accounts.save()?;
+            Some(Action::SelectPlayer(key)) => {
+                let key = key.as_str();
+                let dir = crate::accounts::dir();
+                let _ = starling_account::select_profile_if(&dir, key, &|| false);
+                if let Some(p) = starling_account::Accounts::load(&dir).player() {
+                    self.catalog.config.name = p.name().to_owned();
+                    let _ = self.catalog.config.save(&self.home);
                 }
                 self.login.refresh_status();
-                self.refresh_wardrobe_account();
+                self.login.menu_for = None;
+                self.login.confirm_delete = None;
+                self.dock_preview = None;
             }
             Some(Action::SelectOffline) => {
+                let name = self.catalog.config.name.trim().to_owned();
+                if starling_account::valid_offline_name(&name) {
+                    let dir = crate::accounts::dir();
+                    let _ = starling_account::add_offline_if(&dir, &name, &|| false);
+                }
                 self.catalog.config.save(&self.home)?;
                 self.catalog.editing = None;
                 crate::ha_launcher::platform::hide();
                 self.login.hide();
-                let mut accounts = crate::ha_launcher::account::Accounts::load();
-                accounts.selected = None;
-                accounts.save()?;
                 self.login.choosing = false;
                 self.login.refresh_status();
-                self.refresh_wardrobe_account();
+                self.dock_preview = None;
+            }
+            Some(Action::DeletePlayer(key)) => {
+                let key = key.as_str();
+                let dir = crate::accounts::dir();
+                let _ = starling_account::remove_profile_if(
+                    &*crate::accounts::store(),
+                    &dir,
+                    key,
+                    &|| false,
+                );
+                self.login.menu_for = None;
+                self.login.confirm_delete = None;
+                self.login.refresh_status();
+                self.catalog.config.name = self
+                    .login
+                    .profile
+                    .clone()
+                    .unwrap_or_default();
+                let _ = self.catalog.config.save(&self.home);
+                self.dock_preview = None;
+            }
+            Some(Action::RefreshPlayer(key)) => {
+                let key = key.as_str().to_owned();
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.login.refresh_rx = Some(rx);
+                let store = crate::accounts::store();
+                let dir = crate::accounts::dir();
+                std::thread::spawn(move || {
+                    let _ = tx.send(starling_account::activate_profile(
+                        &starling_account::Endpoints::live(),
+                        &*store,
+                        &dir,
+                        &key,
+                        &|| false,
+                    ));
+                });
+            }
+            Some(Action::CopyPlayerUuid(key)) => {
+                let key = key.as_str();
+                let accounts = starling_account::Accounts::load(&crate::accounts::dir());
+                let text = accounts
+                    .players()
+                    .iter()
+                    .find(|p| p.key() == key)
+                    .map(|p| match p {
+                        starling_account::Player::Account(a) => a.uuid.clone(),
+                        starling_account::Player::Offline(n) => n.clone(),
+                    })
+                    .unwrap_or_default();
+                if !text.is_empty() {
+                    let _ = crate::ha_launcher::platform::copy_login_code(&text);
+                }
+                self.login.menu_for = None;
+            }
+            Some(Action::AccountMenu(key)) => {
+                let key = key.as_str();
+                if self.login.menu_for.as_deref() == Some(key) {
+                    self.login.menu_for = None;
+                    self.login.confirm_delete = None;
+                } else {
+                    self.login.menu_for = Some(key.to_owned());
+                    self.login.confirm_delete = None;
+                }
+            }
+            Some(Action::ConfirmDeletePlayer(key)) => {
+                self.login.confirm_delete = Some(key.as_str().to_owned());
+            }
+            Some(Action::CloseAccountMenu) => {
+                self.login.menu_for = None;
+                self.login.confirm_delete = None;
             }
             Some(Action::ElySignIn) => {
                 self.login.providers = false;
@@ -6161,7 +6644,6 @@ impl Launcher {
                 self.login.hide();
                 crate::ha_launcher::platform::hide();
                 self.catalog.editing = None;
-                self.refresh_wardrobe_account();
             }
             Some(Action::DeviceSignIn) => {
                 self.login
@@ -6178,15 +6660,12 @@ impl Launcher {
             }
             Some(Action::SignOut) => {
                 self.login.sign_out();
-                self.refresh_wardrobe_account();
             }
             Some(Action::LoginLink) => self.login.open_link(),
             Some(Action::Page(page)) => {
-                if page == Page::Skins {
-                    self.wardrobe.open(
-                        &self.catalog.config.name,
-                        &self.catalog.config.microsoft_client_id,
-                    );
+                if page == Page::Accounts {
+                    self.catalog.scroll = 0.0;
+                    self.login.refresh_status();
                 }
                 self.catalog.editing = None;
                 self.catalog.project_modal = None;
@@ -6194,8 +6673,9 @@ impl Launcher {
                 if crate::ha_launcher::platform::active() {
                     crate::ha_launcher::platform::hide();
                 }
-                if page == Page::Settings && self.catalog.page == Page::Settings {
-                    self.catalog.settings_category = SettingsCategory::Overview;
+                if page == Page::Settings && self.catalog.page != Page::Settings {
+                    // Zalith has no settings hub: entering Settings opens its first category.
+                    self.catalog.settings_category = SettingsCategory::Video;
                 }
                 self.catalog.page = page;
                 self.catalog.scroll = 0.0;
@@ -6211,36 +6691,6 @@ impl Launcher {
                     crate::ha_launcher::catalog::OnboardingState::Chosen;
                 self.action(events)?;
             }
-            Some(Action::WardrobeKind(cape)) => {
-                self.wardrobe.set_tab(cape);
-                self.catalog.scroll = 0.0;
-            }
-            Some(Action::WardrobeSelect(index)) => self.wardrobe.select(index),
-            Some(Action::WardrobeImport) => self.wardrobe.import(),
-            Some(Action::WardrobeCloud) => self
-                .wardrobe
-                .cloud(&self.catalog.config.microsoft_client_id, None),
-            Some(Action::WardrobeUpload) => self.wardrobe.cloud(
-                &self.catalog.config.microsoft_client_id,
-                Some(wardrobe::CloudAction::Upload),
-            ),
-            Some(Action::WardrobeActivateCape(index)) => self.wardrobe.cloud(
-                &self.catalog.config.microsoft_client_id,
-                Some(wardrobe::CloudAction::Cape(index)),
-            ),
-            Some(Action::WardrobeUseCloud) => self.wardrobe.use_cloud(),
-            Some(Action::WardrobeModel) => self.wardrobe.model(),
-            Some(Action::WardrobeRotate(direction)) => {
-                self.wardrobe.camera.rotate(-direction as f32 * 25.0, 0.0);
-                self.wardrobe.preview();
-            }
-            Some(Action::WardrobeZoom(inward)) => {
-                self.wardrobe
-                    .camera
-                    .zoom(if inward { 1.15 } else { 1.0 / 1.15 });
-                self.wardrobe.preview();
-            }
-            Some(Action::WardrobeHideCape) => self.wardrobe.hide_cape(),
             Some(Action::Search) => {
                 crate::ha_launcher::platform::hide();
                 self.catalog.offset = 0;
@@ -6248,7 +6698,6 @@ impl Launcher {
             }
             Some(Action::FinishNameEdit) => {
                 if self.catalog.editing == Some("name") {
-                    self.refresh_wardrobe_account();
                 }
                 self.catalog.editing = None;
                 crate::ha_launcher::platform::hide();
@@ -6337,6 +6786,21 @@ impl Launcher {
                 crate::ha_launcher::display::migrate_preferences(&self.catalog.config, &self.home);
                 self.configure_screen();
                 self.chooser = None;
+            }
+            Some(Action::SelectAndPlay(profile)) => {
+                std::fs::create_dir_all(if profile == 0 {
+                    self.home.clone()
+                } else {
+                    self.home
+                        .join("profiles")
+                        .join(format!("profile-{profile}"))
+                })?;
+                self.catalog.config.profile = profile;
+                self.catalog.config.save(&self.home)?;
+                self.catalog.refresh(&self.home);
+                crate::ha_launcher::display::migrate_preferences(&self.catalog.config, &self.home);
+                self.configure_screen();
+                self.action(events)?;
             }
             Some(Action::DeleteProfile(profile)) => {
                 self.chooser = Some(super::chooser::Chooser::confirm_delete_profile(profile));
@@ -6998,15 +7462,6 @@ impl Launcher {
     }
 
     pub(super) fn touch_event(&mut self, events: &ActiveEventLoop, t: Touch) -> Result<()> {
-        if self.catalog.page == Page::Skins
-            && !self.login.visible
-            && self.wardrobe.gesture(&t, self.ui_density())
-        {
-            if let Some(window) = &self.window {
-                window.request_redraw();
-            }
-            return Ok(());
-        }
         self.focus = None;
         self.pending_focus = None;
         if let Some(window) = &self.window {
@@ -7071,8 +7526,9 @@ impl Launcher {
         }
 
         let density = self.ui_density();
-        let px = t.location.x as f32 / density;
-        let py = t.location.y as f32 / density;
+        let insets_dp = safe_insets_dp(density);
+        let px = t.location.x as f32 / density - insets_dp[0];
+        let py = t.location.y as f32 / density - insets_dp[1];
         match t.phase {
             TouchPhase::Started => {
                 let hit_slider = SLIDER_TRACK_TARGETS.with(|list| {
@@ -7107,10 +7563,9 @@ impl Launcher {
                                 chooser.scroll = (chooser.scroll + delta).max(0.0);
                             } else if let Some(modal) = &mut self.catalog.project_modal {
                                 modal.scroll = (modal.scroll + delta).max(0.0);
-                            } else if self
-                                .list_view
-                                .is_some_and(|view| drag.origin_y() / density_f64 >= view[0] as f64)
-                            {
+                            } else if self.list_view.is_some_and(|view| {
+                                drag.origin_y() / density_f64 - insets_dp[1] as f64 >= view[0] as f64
+                            }) {
                                 self.catalog.scroll = (self.catalog.scroll + delta).max(0.0);
                             }
                         }

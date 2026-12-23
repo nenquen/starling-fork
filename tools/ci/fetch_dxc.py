@@ -7,7 +7,7 @@ DirectX 12 compiles shaders with DXC on integrated GPUs (crates/horizon-client-r
 #8513). The DLL comes from Microsoft's DirectX Shader Compiler release pinned below, checked against its
 SHA-256 before and after unpacking; nothing is committed to the repository. Its licence (LICENSE-MS.txt, the
 Windows SDK's Distributable Code terms) and the LLVM licence of its open-source part go beside it, with
-packaging/windows/DXC-NOTICE.txt. THIRD_PARTY_NOTICES.md ("DirectX Shader Compiler") says why only x64 and why
+packaging/DXC-NOTICE.txt. THIRD_PARTY_NOTICES.md ("DirectX Shader Compiler") says why only x64 and why
 `dxil.dll` is left out.
 """
 import hashlib
@@ -29,7 +29,7 @@ FILES = {
     'DXC-LICENSE-MS.txt': ('LICENSE-MS.txt', None),
     'DXC-LICENSE-LLVM.txt': ('LICENSE-LLVM.txt', None),
 }
-NOTICE = ROOT / 'packaging/windows/DXC-NOTICE.txt'
+NOTICE = ROOT / 'packaging/DXC-NOTICE.txt'
 
 
 def sha256(data: bytes) -> str:

@@ -84,7 +84,7 @@ pub(crate) mod game;
 /// `android_controls`, `android_control_ui`, `android_control_theme` and
 /// `android_control_keyboard`.
 pub(crate) mod client {
-    pub(crate) use super::{content_files, skin_head};
+    pub(crate) use super::content_files;
     pub use horizon_client::android_control_keyboard as osk;
     pub use horizon_client::android_control_theme as ui_theme;
     pub use horizon_client::android_control_ui as touch_ui;

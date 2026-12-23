@@ -279,6 +279,103 @@ impl AvatarHead for crate::ha_launcher::client::ui_theme::Ui<'_> {
     }
 }
 
+static BODY_CACHE: OnceLock<Mutex<HashMap<String, Option<image::RgbaImage>>>> = OnceLock::new();
+
+fn body_cache() -> &'static Mutex<HashMap<String, Option<image::RgbaImage>>> {
+    BODY_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The account's full skin texture (Mojang, then Ely.by), for the launcher's character
+/// preview: `None` while the request is in flight and for names with no profile. One
+/// attempt per name and session, like [`head`].
+pub fn body_skin(player: &str) -> Option<image::RgbaImage> {
+    let name = player.trim();
+    if name.is_empty() || name.len() > 16 || name.contains(char::is_whitespace) {
+        return None;
+    }
+    let mut map = body_cache().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = map.get(name) {
+        return found.clone();
+    }
+    map.insert(name.to_owned(), None);
+    let wanted = name.to_owned();
+    std::thread::spawn(move || {
+        let found = fetch_full(&wanted);
+        if let Ok(mut map) = body_cache().lock() {
+            map.insert(wanted, found);
+        }
+    });
+    None
+}
+
+fn fetch_full(name: &str) -> Option<image::RgbaImage> {
+    let agent = agent();
+    let url = mojang_skin_url(&agent, name).or_else(|| ely_skin_url(&agent, name))?;
+    let mut png = Vec::new();
+    agent
+        .get(&url)
+        .call()
+        .ok()?
+        .into_reader()
+        .read_to_end(&mut png)
+        .ok()?;
+    let (w, h, rgba) = crate::ha_launcher::client::hud::decode_bytes(&png).ok()?;
+    image::RgbaImage::from_raw(w, h, rgba)
+}
+
+/// Classic Steve at 64x64, painted region by region: the preview's default when no
+/// account skin resolves.
+pub fn steve_skin() -> image::RgbaImage {
+    use image::Rgba;
+    const HAIR: Rgba<u8> = Rgba([59, 42, 27, 255]);
+    const SKIN: Rgba<u8> = Rgba([198, 142, 94, 255]);
+    const EYE: Rgba<u8> = Rgba([244, 244, 244, 255]);
+    const IRIS: Rgba<u8> = Rgba([78, 110, 158, 255]);
+    const NOSE: Rgba<u8> = Rgba([167, 105, 72, 255]);
+    const MOUTH: Rgba<u8> = Rgba([107, 74, 50, 255]);
+    const BEARD: Rgba<u8> = Rgba([46, 33, 23, 255]);
+    const SHIRT: Rgba<u8> = Rgba([0, 175, 175, 255]);
+    const PANTS: Rgba<u8> = Rgba([64, 64, 200, 255]);
+    const SHOE: Rgba<u8> = Rgba([88, 74, 66, 255]);
+    let mut img = image::RgbaImage::new(64, 64);
+    let rect = |img: &mut image::RgbaImage, x0: u32, y0: u32, w: u32, h: u32, c: Rgba<u8>| {
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                img.put_pixel(x, y, c);
+            }
+        }
+    };
+    // Head: skin, hair cap, then the face painted cell by cell at (8, 8).
+    rect(&mut img, 0, 0, 32, 16, SKIN);
+    rect(&mut img, 0, 0, 32, 4, HAIR);
+    let face: [[Rgba<u8>; 8]; 8] = [
+        [HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR],
+        [HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR],
+        [HAIR, SKIN, SKIN, SKIN, SKIN, SKIN, SKIN, HAIR],
+        [SKIN, EYE, IRIS, SKIN, SKIN, IRIS, EYE, SKIN],
+        [SKIN, SKIN, SKIN, NOSE, NOSE, SKIN, SKIN, SKIN],
+        [SKIN, SKIN, MOUTH, MOUTH, MOUTH, MOUTH, SKIN, SKIN],
+        [SKIN, BEARD, BEARD, BEARD, BEARD, BEARD, BEARD, SKIN],
+        [SKIN, SKIN, SKIN, SKIN, SKIN, SKIN, SKIN, SKIN],
+    ];
+    for (row, cells) in face.iter().enumerate() {
+        for (col, c) in cells.iter().enumerate() {
+            img.put_pixel(8 + col as u32, 8 + row as u32, *c);
+        }
+    }
+    // Torso and arms (shirt sleeves over skin), legs (pants over shoes).
+    rect(&mut img, 16, 16, 24, 12, SHIRT);
+    for (x, y) in [(40, 16), (32, 48)] {
+        rect(&mut img, x, y, 16, 16, SKIN);
+        rect(&mut img, x, y, 16, 6, SHIRT);
+    }
+    for (x, y) in [(4, 16), (20, 48)] {
+        rect(&mut img, x, y, 16, 12, PANTS);
+        rect(&mut img, x, y + 12, 16, 4, SHOE);
+    }
+    img
+}
+
 #[cfg(test)]
 mod tests {
     use super::ely_url;

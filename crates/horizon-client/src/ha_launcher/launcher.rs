@@ -10,8 +10,6 @@ mod gesture;
 mod login;
 #[path = "launcher_pages.rs"]
 mod pages;
-#[path = "wardrobe.rs"]
-mod wardrobe;
 use crate::ha_launcher::client::{
     Result,
     hud::{HudAtlas, HudBatch},
@@ -41,7 +39,6 @@ pub(super) struct Launcher {
     pub(super) audio: Option<crate::ha_launcher::client::audio::Audio>,
     cursor: (f64, f64),
     mouse_down: bool,
-    feedback: Option<(pages::Action, Instant)>,
     install: Arc<Mutex<crate::ha_launcher::client::official_install::InstallProgress>>,
     install_paused: Arc<std::sync::atomic::AtomicBool>,
     install_cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -60,7 +57,7 @@ pub(super) struct Launcher {
     exit_confirmation: bool,
     setup_destination_open: bool,
     login: login::Login,
-    wardrobe: wardrobe::Wardrobe,
+    dock_preview: Option<(String, u32, u32, Vec<u8>)>,
     pub(super) launching: bool,
     pub(super) launch_pending_tick: bool,
     pub(super) diagnostics_modal_open: bool,
@@ -69,17 +66,6 @@ pub(super) struct Launcher {
 }
 
 impl Launcher {
-    pub(super) fn refresh_wardrobe_account(&mut self) {
-        if self.catalog.page == Page::Skins {
-            self.catalog.scroll = 0.0;
-        }
-        // The header shows this appearance even when another page is open.
-        self.wardrobe.open(
-            &self.catalog.config.name,
-            &self.catalog.config.microsoft_client_id,
-        );
-    }
-
     fn edit_text(&mut self, output: crate::ha_launcher::client::osk::Output) {
         if let Some(tc) = &mut self.control_editor
             && crate::ha_launcher::client::touch_ui::apply_editor_or_preset_output(
@@ -173,12 +159,7 @@ impl Launcher {
                 log::warn!("Cannot write the factory touch layout: {error}");
             }
         }
-        // Load the selected wardrobe and its last head before the first draw:
-        // the account pill must have the real face instantly, not after a page visit.
-        let mut wardrobe = wardrobe::Wardrobe::new(&home);
-        wardrobe.open(&catalog.config.name, &catalog.config.microsoft_client_id);
         Self {
-            wardrobe,
             home,
             app_version: crate::android::app_version()
                 .map_or_else(String::new, |(version, _)| version),
@@ -191,7 +172,6 @@ impl Launcher {
             audio: None,
             cursor: (0.0, 0.0),
             mouse_down: false,
-            feedback: None,
             install: Arc::default(),
             install_paused: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             install_cancelled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -210,6 +190,7 @@ impl Launcher {
             exit_confirmation: false,
             setup_destination_open: false,
             login: login::Login::new(),
+            dock_preview: None,
             launching: false,
             launch_pending_tick: false,
             diagnostics_modal_open: false,
@@ -219,6 +200,9 @@ impl Launcher {
     }
 
     pub(super) fn configure_screen(&self) {
+        // Material You: Android's own dynamic palette, once (cached in the theme).
+        #[cfg(target_os = "android")]
+        crate::ha_launcher::client::ui_theme::set_material_you(crate::android::material_you());
         crate::ha_launcher::native_ime::configure_screen(
             self.catalog.config.screen.immersive,
             self.catalog.config.screen.avoid_cutout,
@@ -462,14 +446,6 @@ impl Launcher {
             {
                 crate::ha_launcher::appearance::play_offline(&self.catalog.config.name);
             }
-            // Use local choices and any appearance already in memory. The game renews the
-            // selected account itself, so a background wardrobe request never blocks Play.
-            if let Err(error) = self
-                .wardrobe
-                .prepare_game(&self.catalog.config.name, &game_home)
-            {
-                log::warn!("Launcher: could not apply wardrobe choice: {error}");
-            }
             self.controller_edges = Default::default();
             self.controller_repeat = None;
         }
@@ -667,9 +643,7 @@ impl ApplicationHandler for Launcher {
             audio.tick(false, &Default::default());
         }
         self.catalog.poll(&self.home);
-        self.wardrobe.poll();
         if let Some(notice) = crate::ha_launcher::documents::poll() {
-            self.wardrobe.reload();
             self.catalog.status = notice.text;
             if notice.changed {
                 self.catalog.refresh(&self.home);
@@ -679,8 +653,11 @@ impl ApplicationHandler for Launcher {
         for result in crate::ha_launcher::gallery::poll() {
             self.catalog.status = result.unwrap_or_else(|e| format!("File export failed: {e}"));
         }
-        if self.login.poll() {
-            self.refresh_wardrobe_account();
+        let _ = self.login.poll();
+        if let Some(name) = self.login.take_refreshed_name() {
+            self.catalog.config.name = name;
+            let _ = self.catalog.config.save(&self.home);
+            self.dock_preview = None;
         }
 
         if self.launch_pending_tick {
@@ -704,10 +681,6 @@ impl ApplicationHandler for Launcher {
                 .as_ref()
                 .is_some_and(|m| m.loading)
             || self.anim.is_active()
-            || (self.catalog.page == Page::Skins && self.wardrobe.is_animating())
-            || self
-                .feedback
-                .is_some_and(|(_, t)| t.elapsed() < Duration::from_millis(180))
         {
             16
         } else {

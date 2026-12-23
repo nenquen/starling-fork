@@ -333,7 +333,12 @@ class SdkAssetTests(unittest.TestCase):
                 os.utime(path, (0, 0))
             prebuilt_game.tar_xz(root, prebuilt_game.tree(root), root / "fixture.tar.xz")
             fixture = prebuilt_game.ROOT / "crates/horizon-mod-package/src/sdk/fixture.tar.xz"
-            self.assertEqual((root / "fixture.tar.xz").read_bytes(), fixture.read_bytes())
+            # The compressed bytes depend on the system's liblzma; what must agree is the archive the Rust
+            # reader unpacks: the same members with the same content.
+            def members(path):
+                with tarfile.open(path, "r:xz") as tar:
+                    return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
+            self.assertEqual(members(root / "fixture.tar.xz"), members(fixture))
 
 
 class TrackedBlobsTests(unittest.TestCase):

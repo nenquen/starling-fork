@@ -804,6 +804,24 @@ pub fn safe_insets() -> [u32; 4] {
     std::array::from_fn(|i| ((packed >> (16 * i)) & 0xFFFF) as u32)
 }
 
+/// Material You's dynamic colours from `StarlingActivity.materialYou` (Android 12+):
+/// background, surface, accent, gradient start/mid/end, and light (1) or dark (0).
+/// Asked once; the theme reads the cached answer every frame.
+pub fn material_you() -> Option<[u32; 7]> {
+    static CACHE: std::sync::OnceLock<Option<[u32; 7]>> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        with_activity(|env, activity| {
+            let colors = env
+                .call_method(activity, "materialYou", "()[I", &[])?
+                .l()?;
+            let colors = jni::objects::JIntArray::from(colors);
+            let mut out = [0i32; 7];
+            env.get_int_array_region(&colors, 0, &mut out)?;
+            Ok(out.map(|c| c.max(0) as u32))
+        })
+    })
+}
+
 /// Start or stop listening to the gyroscope (StarlingActivity.gyroscope); false when the phone
 /// has none.
 pub fn gyroscope(on: bool) -> bool {

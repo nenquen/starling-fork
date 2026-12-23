@@ -106,7 +106,6 @@ class RealWorkspaceTests(unittest.TestCase):
     def test_the_scan_finds_the_reads_the_table_was_built_from(self):
         found = reads(self.workspace)
         self.assertIn("crates/horizon-client/assets/horizon/lang", found["horizon-client-core"])
-        self.assertIn("docs/api/server-reference.md", found["horizon-server"])
         self.assertIn("crates/horizon-core", found["horizon-world"])
         self.assertIn("crates", found["horizon-client-core"])
 

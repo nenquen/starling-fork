@@ -434,24 +434,11 @@ impl Chooser {
                 y,
                 w - 64.0,
                 74.0,
-                10.0,
+                16.0,
                 if *selected {
                     theme.surface_selected
                 } else {
                     theme.surface
-                },
-            );
-            ui.stroke_rounded(
-                32.0,
-                y,
-                w - 64.0,
-                74.0,
-                10.0,
-                if *selected { 1.6 } else { 1.0 },
-                if *selected {
-                    theme.accent
-                } else {
-                    theme.border
                 },
             );
             ui.stroke_rounded(
@@ -491,10 +478,16 @@ impl Chooser {
             }
             // After the card's own target: the last one under a finger wins.
             if let Some(delete) = self.deletes.get(i).copied().flatten() {
-                let r = [w - 48.0 - 96.0, y + 17.0, 96.0, 40.0];
-                ui.rounded(r[0], r[1], r[2], r[3], 10.0, with_alpha(theme.danger, 0.16));
-                ui.border(r[0], r[1], r[2], r[3], 10.0, theme.danger);
-                ui.centered_fit(Face::Medium, 14.0, r, theme.danger, "Delete");
+                // A round icon button, as Zalith's list items use.
+                let r = [w - 48.0 - 48.0, y + 17.0, 40.0, 40.0];
+                ui.rounded(r[0], r[1], r[2], r[3], 20.0, with_alpha(theme.danger, 0.16));
+                ui.icon(
+                    crate::ha_launcher::client::ui_theme::Icon::Trash,
+                    r[0] + 10.0,
+                    r[1] + 10.0,
+                    20.0,
+                    theme.danger,
+                );
                 if let Some(c) = ui.clip_rect(r) {
                     targets.push((c, delete));
                 }

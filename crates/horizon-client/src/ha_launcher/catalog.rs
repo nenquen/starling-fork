@@ -253,7 +253,9 @@ impl Config {
             .unwrap_or_default();
         config.device.migrate_missing(&value, &legacy);
         config.name = truncate_player_name(&config.name);
-        config.theme.sanitize();
+        // One theme: the theme page is gone, so a saved preset (or a dynamic palette that
+        // resolved to black) cannot change the look.
+        config.theme = Default::default();
         crate::ha_launcher::client::ui_theme::set_active_theme(config.theme.resolve());
         crate::ha_launcher::client::ui_theme::motion::set_reduced_motion(
             config.disable_launcher_animations
@@ -419,7 +421,7 @@ pub enum Page {
     Shaders,
     Installed,
     Settings,
-    Skins,
+    Accounts,
 }
 impl Page {
     pub const ALL: [Self; 7] = [
@@ -429,7 +431,7 @@ impl Page {
         Self::Shaders,
         Self::Installed,
         Self::Settings,
-        Self::Skins,
+        Self::Accounts,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -439,7 +441,7 @@ impl Page {
             Self::Shaders => "Shaders",
             Self::Installed => "Installed",
             Self::Settings => "Settings",
-            Self::Skins => "Skins",
+            Self::Accounts => "Accounts",
         }
     }
     pub fn is_catalog(self) -> bool {
@@ -460,7 +462,6 @@ pub enum SettingsCategory {
     Controls,
     Experimental,
     Diagnostics,
-    Account,
 }
 impl SettingsCategory {
     pub fn title(self) -> &'static str {
@@ -472,7 +473,6 @@ impl SettingsCategory {
             Self::Controls => "Controls & HUD Layout",
             Self::Experimental => "Experimental Stuff",
             Self::Diagnostics => "Diagnostics & Logs",
-            Self::Account => "Account",
         }
     }
 }
@@ -1747,17 +1747,9 @@ impl Catalog {
         } else if self.page == Page::Mods
             && self.config.mod_source == crate::ha_launcher::shader_catalog::Origin::Modrinth
         {
-            format!(
-                "{} Java mods - browsing only; this Rust client cannot run Java loaders",
-                items.len()
-            )
-        } else if self.page == Page::Mods {
-            format!(
-                "{} Horizon mods available (playhorizon.dev/mods) - select Install to download",
-                items.len()
-            )
+            String::new()
         } else {
-            format!("{} results - select Install to download", items.len())
+            String::new()
         };
         self.results = items;
     }

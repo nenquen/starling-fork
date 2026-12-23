@@ -2,13 +2,11 @@
 """Keep the conflict hotspots that are already fixed from coming back (AGENTS.md, "No conflict hotspots").
 
 Each guard compares this change with the merge base, the way tools/check_file_size.py does, so what is on main
-today stays and only growth fails:
+today stays and only growth fails (a rollup or an upstream sync carries other PRs' changes and is not checked; it
+is recognised by its `rollup` or `sync` label, or by the branch name our rollups and syncs use, since CI passes
+the branch only for a pull request from this repository, so a fork cannot borrow the name):
 - docs/modding/src/SUMMARY.md may not gain a line for a page the book adds on its own
   (tools/modding_concept_pages.py: a page in concepts/ or how-to/, or in a folder beside its parent page);
-- a change may touch at most 5 files under launcher/lang/: English is the `tr()` text and a missing translation
-  falls back to it (launcher/src/i18n/tests.rs). A rollup or an upstream sync carries other PRs' changes and is not
-  checked; it is recognised by its `rollup` or `sync` label, or by the branch name our rollups and syncs use
-  (CI passes the branch only for a pull request from this repository, so a fork cannot borrow the name);
 - crates/horizon-mod-vocab/src/hooks/notes.rs may not grow.
 
     python3 tools/hotspots/check_guards.py --base origin/main [--branch NAME] [--labels "a b"]

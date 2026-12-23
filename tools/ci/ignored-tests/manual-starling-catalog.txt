@@ -1,0 +1,2 @@
+# The launcher browser tests moved with their sources; this crate is #![cfg(not(test))], so they never build here.
+starling-catalog live_modrinth_search_pick_and_download by-hand manual # launcher-workspace test, not built by starling-catalog

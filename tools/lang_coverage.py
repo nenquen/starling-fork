@@ -12,13 +12,13 @@ A crate that ships its own text keeps it in `crates/<name>/assets/lang/<code>.js
 shape with its own `en_us.json` reference (docs/layers.md, "Lang files"); each such folder is
 reported beside the game's, and its review record is `tools/lang_review/<name>/`.
 
-`launcher/lang/<code>.json` is the launcher's: its keys are the English sentence itself,
-so a file is complete by construction (`launcher/src/i18n/tests.rs` checks every `tr("…")`
-the code asks for). What it can still hold is a value identical to its English key, and a
-`{hole}` the value dropped or added.
+`launcher/lang/<code>.json` was the desktop launcher's: its keys are the English sentence itself,
+so a file is complete by construction. The launcher left this repository, so that folder is read
+only when `--launcher-dir` points at one. What it can still hold is a value identical to its
+English key, and a `{hole}` the value dropped or added.
 
 Most translations were written by machine. A translated entry is *unreviewed* until a person
-who speaks the language has read it: `tools/lang_review/{game,launcher}/<code>.json` records
+who speaks the language has read it: `tools/lang_review/{game,<name>}/<code>.json` records
 the text a person wrote or checked, key for key, and any other entry, or one whose text changed
 since, counts as unreviewed. Players see no difference; the record is for reviewers
 (docs/translations.md).
@@ -408,10 +408,8 @@ def main(argv: list[str] | None = None) -> int:
             result["crates"] = {name: {"reference": ref.code, "keys": len(ref.entries), "files": rows}
                                 for name, _, ref, rows in crates}
     launcher: list[dict] = []
-    if not args.game_only:
-        if not args.launcher_dir.is_dir():
-            print(f"{args.launcher_dir}: no such folder", file=sys.stderr)
-            return 2
+    # The desktop launcher left this repository: without its folder, there is nothing to count.
+    if not args.game_only and args.launcher_dir.is_dir():
         try:
             launcher = launcher_rows(args.launcher_dir, codes, args.review_dir / "launcher")
         except ValueError as error:

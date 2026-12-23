@@ -595,7 +595,7 @@ def smoke(out: Path) -> None:
     if installed.exists():
         shutil.rmtree(installed)
     installed.mkdir()
-    # The game's libraries load from beside the executable (launcher/src/native_mods/prebuilt.rs `compile`).
+    # The game's libraries load from beside the executable.
     origin = {"linux": ["-Wl,-rpath,$ORIGIN"], "darwin": ["-Wl,-rpath,@executable_path"]}.get(sys.platform, [])
     identity = json.loads((out / IDENTITY).read_text())
     release = next(line.removeprefix("release: ") for line in identity["rustc"].splitlines() if line.startswith("release: "))
@@ -682,7 +682,7 @@ def install_package(folder: Path, mod: str, source: str, dependencies: str) -> N
 
 
 def runtime_libraries(out: Path) -> list[Path]:
-    """What the launcher installs beside the executable (launcher/src/native_mods/prebuilt.rs `runtime_libraries`),
+    """What is installed beside the executable,
     by the same rule: every shared library the identity's `runtime` slice records under `deps/`, std, and on Windows
     the MinGW runtime the GNU DLLs import. So `start` fails when the record misses a library the game loads."""
     runtime = json.loads((out / IDENTITY).read_text())["slices"]["runtime"]
@@ -729,25 +729,6 @@ def start(out: Path) -> None:
             # A dedicated server stops at an unaccepted EULA before it reaches the prepared files (the EULA is accepted).
             (game / "eula.txt").write_text("eula=true\n")
             executable = installed / EXECUTABLE
-            if sys.platform == "darwin":
-                # Use the launcher's actual bundle preparation, not a second list of libraries.
-                bundle_source = scratch / "bundle.rs"
-                module = json.dumps(str(ROOT / "launcher/src/game_app.rs"))
-                bundle_source.write_text(
-                    'mod i18n { pub fn tr(s: &str) -> &str { s } }\n'
-                    'mod shortcut { pub fn xml(s: &str) -> String { s.to_owned() } }\n'
-                    f'#[path = {module}] mod game_app;\n'
-                    'fn main() { game_app::ensure(std::path::Path::new(&std::env::args().nth(1).unwrap())).unwrap(); }')
-                bundle_tool = scratch / "bundle"
-                run(["rustc", "--edition=2021", str(bundle_source), "-o", str(bundle_tool)])
-                run([str(bundle_tool), str(installed)])
-                bundled = installed / "Horizon.app/Contents/MacOS/horizon-client"
-                executable = bundled
-                probe = subprocess.run([str(bundled), "--launch-api"], cwd=game, env=environment,
-                                       capture_output=True, text=True, timeout=60)
-                if probe.returncode != 0:
-                    sys.exit(f"bundled launch API failed: {probe.stderr}")
-                json.loads(probe.stdout)
             command = [str(executable), "--resources", str(scratch / "no-resources"), "--dedicated", "--nogui"]
             print("+", " ".join(command), flush=True)
             result = subprocess.run(command, cwd=game, env=environment, stdout=subprocess.PIPE,

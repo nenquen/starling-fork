@@ -1,4 +1,4 @@
-//! The desktop launcher's mod browser (`launcher/src/browser.rs`) without its window, for Starling's
+//! The launcher's mod browser (`launcher-modules/browser.rs`) without its window, for Starling's
 //! catalog on Android (`game/catalog.rs`). Search, compatibility, checked downloads and installs
 //! stay one implementation. What the browser asks of the rest of the launcher is answered below.
 #![allow(dead_code, unused_imports, clippy::all)]
@@ -6,7 +6,7 @@
 // registry. This crate's are integration tests, so the unit-test build is empty.
 #![cfg(not(test))]
 
-#[path = "../../../launcher/src"]
+#[path = "launcher-modules"]
 mod launcher {
     #[rustfmt::skip]
     pub mod browser;
